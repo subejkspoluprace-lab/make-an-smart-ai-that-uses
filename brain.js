@@ -170,8 +170,8 @@ function tryNaturalMath(text) {
 
   // Spoken math normalization
   let normalized = lower
-    .replace(/^(?:what is|what's|calculate|compute|solve|evaluate)\s+/i, '')
-    .replace(/\bsquare root of\s+(-?\d+(?:\.\d+)?)/g, 'sqrt($1)')
+    .replace(/^(?:what is|what's|calculate|compute|solve|evaluate)\s+(?:the\s+)?/i, '')
+    .replace(/\b(?:the\s+)?square root of\s+(-?\d+(?:\.\d+)?)/g, 'sqrt($1)')
     .replace(/\bplus\b/g, '+')
     .replace(/\bminus\b/g, '-')
     .replace(/\btimes\b|\bmultiplied by\b/g, '*')
@@ -660,7 +660,7 @@ export class SmartBrain {
 
     // 12. General conversational fallback with helpful guidance
     return {
-      text: `I heard "${cleaned}". Right now I am running in Built-in Smart Mode, which handles math, unit conversions, timers, persistent notes, voice commands, and core topics offline. For open-ended world knowledge, you can also add an OpenAI-compatible or Gemini key in Settings—or try asking me to set a timer, convert units, or save a note!`,
+      text: `I heard "${text}". Right now I am running in Built-in Smart Mode, which handles math, unit conversions, timers, persistent notes, voice commands, and core topics offline. For open-ended world knowledge, you can also add an OpenAI-compatible or Gemini key in Settings—or try asking me to set a timer, convert units, or save a note!`,
       action: null,
     };
   }
