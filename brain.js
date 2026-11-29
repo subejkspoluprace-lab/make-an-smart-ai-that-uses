@@ -967,7 +967,7 @@ export class SmartBrain {
       austrálie: 'Canberra',
       australie: 'Canberra',
       usa: 'Washington, D.C.',
-      spojených států: 'Washington, D.C.',
+      'spojených států': 'Washington, D.C.',
       brazílie: 'Brasília',
       brazilie: 'Brasília',
       indie: 'Nové Dillí',
@@ -975,12 +975,12 @@ export class SmartBrain {
       ciny: 'Peking',
       mexika: 'Mexico City',
       česka: 'Praha',
-      české republiky: 'Praha',
+      'české republiky': 'Praha',
       slovenska: 'Bratislava',
       rakouska: 'Vídeň',
       polska: 'Varšava',
       anglie: 'Londýn',
-      velké británie: 'Londýn',
+      'velké británie': 'Londýn',
     };
 
     const capMatchCs = lower.match(/(?:jaké je )?hlavní město\s+([a-záčďéěíňóřšťúůýž\s]+)/i);
@@ -1077,7 +1077,7 @@ export class SmartBrain {
     }
 
     // 10. Greetings & Small talk
-    if (/^(?:hi|hello|hey|good morning|good afternoon|good evening|ahoj|čau|dobrý den|dobré ráno)\b/i.test(lower)) {
+    if (/^(?:hi|hello|hey|good morning|good afternoon|good evening|ahoj|čau|dobrý den|dobré ráno)/i.test(lower)) {
       const greetingName = this.memory.userName ? `, ${this.memory.userName}` : '';
       return {
         text: isCs
@@ -1087,7 +1087,7 @@ export class SmartBrain {
       };
     }
 
-    if (/\b(?:how are you|jak se máš|jak je)\b/i.test(lower)) {
+    if (/\bhow are you\b|jak se máš|jak se mas|jak je/i.test(lower)) {
       return {
         text: isCs
           ? 'Mám se skvěle a systémy běží na plné obrátky! Chceš něco spočítat, nastavit časovač nebo probrat nápad?'
@@ -1096,7 +1096,7 @@ export class SmartBrain {
       };
     }
 
-    if (/\b(?:thank(?:s| you)|děkuji|díky|dík)\b/i.test(lower)) {
+    if (/\bthank(?:s| you)\b|děkuji|díky|dík/i.test(lower)) {
       return {
         text: isCs
           ? 'Není zač! Kdykoliv budeš cokoliv potřebovat, stačí říct.'
