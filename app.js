@@ -17,12 +17,30 @@ const DEFAULT_SETTINGS = {
   apiKey: '',
 };
 
+function detectUserLang() {
+  if (typeof navigator === 'undefined') return 'en-US';
+  const nav = (navigator.language || '').toLowerCase();
+  if (nav.startsWith('cs')) return 'cs-CZ';
+  if (nav.startsWith('sk')) return 'sk-SK';
+  if (nav.startsWith('de')) return 'de-DE';
+  if (nav.startsWith('fr')) return 'fr-FR';
+  if (nav.startsWith('es')) return 'es-ES';
+  if (nav.startsWith('it')) return 'it-IT';
+  if (nav.startsWith('pl')) return 'pl-PL';
+  if (nav.startsWith('uk')) return 'uk-UA';
+  return 'en-US';
+}
+
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed) {
+      return { ...DEFAULT_SETTINGS, ...parsed };
+    }
+    return { ...DEFAULT_SETTINGS, sttLang: detectUserLang() };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, sttLang: detectUserLang() };
   }
 }
 
