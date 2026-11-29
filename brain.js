@@ -585,70 +585,126 @@ export class SmartBrain {
     return id;
   }
 
-  async respond(userText, settings) {
+  isCzech(text, settings = {}) {
+    if ((settings.sttLang || '').startsWith('cs')) return true;
+    const lower = text.toLowerCase();
+    if (/[áčďéěíňóřšťúůýž]/.test(lower)) return true;
+    if (/\b(?:ahoj|čau|kolik|jak|proč|kde|kdo|co|chci|nastav|časovač|poznámk|vtip|pomoc|děkuji|díky|dobrý|den|ráno|večer|převeď|hodin|počasí)\b/i.test(lower)) {
+      return true;
+    }
+    return false;
+  }
+
+  async respond(userText, settings = {}) {
     const cleaned = userText.trim();
     if (!cleaned) return { text: '', action: null };
 
     this.history.push({ role: 'user', content: cleaned });
     if (this.history.length > 20) this.history = this.history.slice(-20);
 
+    const isCs = this.isCzech(cleaned, settings);
+
     // Always evaluate immediate local device/voice actions first
-    const localCommand = this.tryVoiceCommand(cleaned);
+    const localCommand = this.tryVoiceCommand(cleaned, isCs);
     if (localCommand) {
       this.history.push({ role: 'assistant', content: localCommand.text });
       return localCommand;
     }
 
-    // If user configured an external LLM API, use it with graceful fallback
-    if (settings.aiProvider === 'openai' && settings.apiKey) {
+    // If user configured an external LLM API, handle with friendly guidance if key is missing
+    if (settings.aiProvider === 'openai') {
+      if (!settings.apiKey) {
+        const local = this.respondLocally(cleaned, settings);
+        const notice = isCs
+          ? `(💡 Tip: V Nastavení je vybráno OpenAI, ale chybí API klíč. Odpovídám přes vestavěnou AI zdarma):\n\n${local.text}`
+          : `(💡 Tip: OpenAI is selected without an API key. Answering via free Built-in AI):\n\n${local.text}`;
+        this.history.push({ role: 'assistant', content: notice });
+        return { text: notice, action: local.action };
+      }
       try {
         const reply = await this.callOpenAICompatible(settings);
         this.history.push({ role: 'assistant', content: reply });
         return { text: reply, action: null };
       } catch (err) {
-        const fallback = `External AI request failed (${err.message}). Falling back to my built-in engine: ${this.respondLocally(cleaned).text}`;
+        const fallback = isCs
+          ? `Požadavek na externí AI selhal (${err.message}). Vestavěná AI: ${this.respondLocally(cleaned, settings).text}`
+          : `External AI request failed (${err.message}). Falling back to my built-in engine: ${this.respondLocally(cleaned, settings).text}`;
         this.history.push({ role: 'assistant', content: fallback });
         return { text: fallback, action: null };
       }
     }
 
-    if (settings.aiProvider === 'gemini' && settings.apiKey) {
+    if (settings.aiProvider === 'gemini') {
+      if (!settings.apiKey) {
+        const local = this.respondLocally(cleaned, settings);
+        const notice = isCs
+          ? `(💡 Tip: V Nastavení je vybráno Google Gemini, ale chybí API klíč. Můžeš mluvit ihned zdarma přes vestavěnou AI):\n\n${local.text}`
+          : `(💡 Tip: Google Gemini is selected without an API key. Answering via free Built-in AI):\n\n${local.text}`;
+        this.history.push({ role: 'assistant', content: notice });
+        return { text: notice, action: local.action };
+      }
       try {
         const reply = await this.callGemini(settings);
         this.history.push({ role: 'assistant', content: reply });
         return { text: reply, action: null };
       } catch (err) {
-        const fallback = `Gemini request failed (${err.message}). Falling back to my built-in engine: ${this.respondLocally(cleaned).text}`;
+        const fallback = isCs
+          ? `Požadavek na Gemini selhal (${err.message}). Vestavěná AI: ${this.respondLocally(cleaned, settings).text}`
+          : `Gemini request failed (${err.message}). Falling back to my built-in engine: ${this.respondLocally(cleaned, settings).text}`;
         this.history.push({ role: 'assistant', content: fallback });
         return { text: fallback, action: null };
       }
     }
 
-    const local = this.respondLocally(cleaned);
+    const local = this.respondLocally(cleaned, settings);
     this.history.push({ role: 'assistant', content: local.text });
     return local;
   }
 
-  tryVoiceCommand(text) {
+  tryVoiceCommand(text, isCs = false) {
     const lower = text.toLowerCase().trim();
 
-    if (/^(?:stop listening|pause listening|go to sleep|mic off)\b/.test(lower)) {
-      return { text: 'Okay, pausing the microphone.', action: { type: 'stop_listening' } };
+    if (/^(?:stop listening|pause listening|go to sleep|mic off)\b/.test(lower) ||
+        /\b(?:zastav poslech|přestaň poslouchat|vypni mikrofon)\b/.test(lower)) {
+      return {
+        text: isCs ? 'Rozumím, pozastavuji mikrofon.' : 'Okay, pausing the microphone.',
+        action: { type: 'stop_listening' },
+      };
     }
-    if (/^(?:mute|be quiet|voice off|turn off voice)\b/.test(lower)) {
-      return { text: 'Voice output muted.', action: { type: 'mute_tts', value: true } };
+    if (/^(?:mute|be quiet|voice off|turn off voice)\b/.test(lower) ||
+        /\b(?:ztlumit|vypni hlas|buď ticho|ztlum hlas)\b/.test(lower)) {
+      return {
+        text: isCs ? 'Hlasový výstup ztlumen.' : 'Voice output muted.',
+        action: { type: 'mute_tts', value: true },
+      };
     }
-    if (/^(?:unmute|voice on|turn on voice)\b/.test(lower)) {
-      return { text: 'Voice output is back on.', action: { type: 'mute_tts', value: false } };
+    if (/^(?:unmute|voice on|turn on voice)\b/.test(lower) ||
+        /\b(?:zapni hlas|zruš ztlumení|mluv)\b/.test(lower)) {
+      return {
+        text: isCs ? 'Hlasový výstup je opět zapnutý.' : 'Voice output is back on.',
+        action: { type: 'mute_tts', value: false },
+      };
     }
-    if (/\bspeak faster\b|\btalk faster\b|\bfaster voice\b/.test(lower)) {
-      return { text: 'Increasing my speech speed.', action: { type: 'adjust_rate', delta: 0.15 } };
+    if (/\bspeak faster\b|\btalk faster\b|\bfaster voice\b/.test(lower) ||
+        /\b(?:mluv rychleji|rychlejší hlas|zrychli řeč)\b/.test(lower)) {
+      return {
+        text: isCs ? 'Zvyšuji rychlost řeči.' : 'Increasing my speech speed.',
+        action: { type: 'adjust_rate', delta: 0.15 },
+      };
     }
-    if (/\bspeak slower\b|\btalk slower\b|\bslower voice\b/.test(lower)) {
-      return { text: 'Slowing down my speech.', action: { type: 'adjust_rate', delta: -0.15 } };
+    if (/\bspeak slower\b|\btalk slower\b|\bslower voice\b/.test(lower) ||
+        /\b(?:mluv pomaleji|pomalejší hlas|zpomal řeč)\b/.test(lower)) {
+      return {
+        text: isCs ? 'Zpomaluji rychlost řeči.' : 'Slowing down my speech.',
+        action: { type: 'adjust_rate', delta: -0.15 },
+      };
     }
-    if (/^(?:clear chat|clear conversation|reset chat|start over)\b/.test(lower)) {
-      return { text: 'Conversation cleared. Ready whenever you are.', action: { type: 'clear_chat' } };
+    if (/^(?:clear chat|clear conversation|reset chat|start over)\b/.test(lower) ||
+        /\b(?:vymaž chat|smaž konverzaci|vyčisti konverzaci|začni znovu)\b/.test(lower)) {
+      return {
+        text: isCs ? 'Konverzace vymazána. Jsem připraven.' : 'Conversation cleared. Ready whenever you are.',
+        action: { type: 'clear_chat' },
+      };
     }
     return null;
   }
