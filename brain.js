@@ -709,47 +709,68 @@ export class SmartBrain {
     return null;
   }
 
-  respondLocally(text) {
+  respondLocally(text, settings = {}) {
     const lower = text.toLowerCase().trim();
+    const isCs = this.isCzech(text, settings);
 
     // 1. Name memory
-    const nameSet = text.match(/(?:my name is|call me|i am|i'm)\s+([a-zA-Z][a-zA-Z'-]{1,24})\b/i);
-    if (nameSet && !/^(?:a |an |the |here|ready|fine|good|happy|tired|doing)/i.test(nameSet[1])) {
+    const nameMatchEn = text.match(/(?:my name is|call me|i am|i'm)\s+([a-zA-Z][a-zA-Z'-]{1,24})\b/i);
+    const nameMatchCs = text.match(/(?:jmenuji se|jmenuju se|říkej mi|já jsem)\s+([a-zA-Zá-žÁ-Ž'-]{1,24})\b/i);
+    const nameSet = nameMatchCs || nameMatchEn;
+    if (nameSet && !/^(?:a |an |the |here|ready|fine|good|happy|tired|doing|dobře|tady)/i.test(nameSet[1])) {
       const name = nameSet[1][0].toUpperCase() + nameSet[1].slice(1);
       this.memory.userName = name;
       this.saveMemory();
-      return { text: `Nice to meet you, ${name}. I will remember your name.`, action: null };
+      return {
+        text: isCs ? `Rád tě poznávám, ${name}. Budu si pamatovat tvé jméno.` : `Nice to meet you, ${name}. I will remember your name.`,
+        action: null,
+      };
     }
 
-    if (/\bwhat(?:'s| is) my name\b|\bwho am i\b/.test(lower)) {
+    if (/\b(?:what(?:'s| is) my name|who am i|jak se jmenuji|jak se jmenuju|kdo jsem)\b/i.test(lower)) {
+      if (this.memory.userName) {
+        return {
+          text: isCs ? `Tvé jméno je ${this.memory.userName}.` : `Your name is ${this.memory.userName}.`,
+          action: null,
+        };
+      }
       return {
-        text: this.memory.userName
-          ? `Your name is ${this.memory.userName}.`
-          : 'You have not told me your name yet. Say "my name is" followed by your name.',
+        text: isCs ? 'Zatím jsi mi neřekl své jméno. Řekni "jmenuji se" a tvé jméno.' : 'You have not told me your name yet. Say "my name is" followed by your name.',
         action: null,
       };
     }
 
     // 2. Timers
-    const timerMatch = lower.match(/(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b(?:\s+(?:for|to|called|named)\s+(.+))?/i);
+    const timerMatchEn = lower.match(/(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b(?:\s+(?:for|to|called|named)\s+(.+))?/i);
+    const timerMatchCs = lower.match(/(?:nastav|spusť|dej)\s+(?:mi\s+)?časovač\s+(?:na\s+)?(\d+(?:\.\d+)?)\s*(sekund(?:y)?|vteřin(?:y)?|s|minut(?:y)?|m|hodin(?:y)?|h)\b(?:\s+(?:na|pro)\s+(.+))?/i);
+    const timerMatch = timerMatchCs || timerMatchEn;
+
     if (timerMatch) {
       const amount = Number(timerMatch[1]);
       const unit = timerMatch[2].toLowerCase();
-      const label = timerMatch[3]?.trim() || `${amount} ${unit} timer`;
+      const label = timerMatch[3]?.trim() || (isCs ? `Časovač na ${amount} ${unit}` : `${amount} ${unit} timer`);
       let seconds = amount;
       if (unit.startsWith('m')) seconds = amount * 60;
       else if (unit.startsWith('h')) seconds = amount * 3600;
       seconds = Math.max(1, Math.min(86400, Math.round(seconds)));
       this.startTimer(seconds, label);
       return {
-        text: `Timer started for ${amount} ${unit}${timerMatch[3] ? ` for ${label}` : ''}. I will announce when it finishes.`,
+        text: isCs
+          ? `Časovač spuštěn na ${amount} ${unit}${timerMatch[3] ? ` pro ${label}` : ''}. Až vyprší, ohlásím se.`
+          : `Timer started for ${amount} ${unit}${timerMatch[3] ? ` for ${label}` : ''}. I will announce when it finishes.`,
         action: null,
       };
     }
 
-    if (/\b(?:cancel|stop|clear)\s+(?:all\s+)?timers?\b/.test(lower)) {
+    if (/\b(?:cancel|stop|clear)\s+(?:all\s+)?timers?\b/i.test(lower) || /\b(?:zruš|zastav|smaž)\s+(?:všechny\s+)?časovače?\b/i.test(lower)) {
       const count = this.timers.length;
       [...this.timers].forEach((t) => this.cancelTimer(t.id));
+      if (isCs) {
+        return {
+          text: count > 0 ? `Zrušil jsem ${count} aktivní časovač.` : 'Právě neběží žádný aktivní časovač.',
+          action: null,
+        };
+      }
       return {
         text: count > 0 ? `Cancelled ${count} active timer${count > 1 ? 's' : ''}.` : 'There are no active timers right now.',
         action: null,
@@ -757,44 +778,65 @@ export class SmartBrain {
     }
 
     // 3. Notes & Reminders
-    const noteAdd = text.match(/^(?:remember(?:\s+to|\s+that)?|save\s+(?:a\s+)?note(?:\s+to)?|add\s+(?:a\s+)?(?:note|task|reminder)(?:\s+to)?|remind me to)\s+(.+)/i);
+    const noteAddEn = text.match(/^(?:remember(?:\s+to|\s+that)?|save\s+(?:a\s+)?note(?:\s+to)?|add\s+(?:a\s+)?(?:note|task|reminder)(?:\s+to)?|remind me to)\s+(.+)/i);
+    const noteAddCs = text.match(/^(?:zapamatuj si(?:\s+že)?|ulož(?:\s+mi)?(?:\s+poznámku)?|připomeň mi(?:\s+že)?|přidej poznámku)\s+(.+)/i);
+    const noteAdd = noteAddCs || noteAddEn;
     if (noteAdd) {
       const note = noteAdd[1].trim().replace(/[.]+$/, '');
       this.notes.push({ text: note, createdAt: new Date().toISOString() });
       this.saveNotes();
       return {
-        text: `Got it. I saved "${note}" to your notes. You now have ${this.notes.length} note${this.notes.length === 1 ? '' : 's'}.`,
+        text: isCs
+          ? `Rozumím. Uložil jsem "${note}" do tvých poznámek. Celkem máš ${this.notes.length} poznámek.`
+          : `Got it. I saved "${note}" to your notes. You now have ${this.notes.length} note${this.notes.length === 1 ? '' : 's'}.`,
         action: { type: 'notes_updated' },
       };
     }
 
-    if (/\b(?:what(?:'s| are) (?:on )?my (?:notes|list|tasks|reminders)|read my notes|show my notes)\b/.test(lower)) {
+    if (/\b(?:what(?:'s| are) (?:on )?my (?:notes|list|tasks|reminders)|read my notes|show my notes|co mám v poznámkách|přečti poznámky|ukaž poznámky)\b/i.test(lower)) {
       if (this.notes.length === 0) {
-        return { text: 'Your notes list is empty. Say "remember to" followed by anything you want saved.', action: null };
+        return {
+          text: isCs
+            ? 'Tvůj seznam poznámek je prázdný. Řekni "zapamatuj si" a já to uložím.'
+            : 'Your notes list is empty. Say "remember to" followed by anything you want saved.',
+          action: null,
+        };
       }
       const list = this.notes.map((n, idx) => `${idx + 1}: ${n.text}`).join('. ');
-      return { text: `You have ${this.notes.length} saved note${this.notes.length === 1 ? '' : 's'}. ${list}.`, action: null };
-    }
-
-    if (/\b(?:clear|delete all|remove all)\s+(?:my\s+)?(?:notes|tasks|reminders)\b/.test(lower)) {
-      this.notes = [];
-      this.saveNotes();
-      return { text: 'Cleared all your saved notes.', action: { type: 'notes_updated' } };
-    }
-
-    // 4. Date & Time
-    if (/\bwhat(?:'s| is) the time\b|\bwhat time is it\b|\bcurrent time\b/.test(lower)) {
-      const now = new Date();
       return {
-        text: `It is ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
+        text: isCs
+          ? `Máš ${this.notes.length} poznámek: ${list}.`
+          : `You have ${this.notes.length} saved note${this.notes.length === 1 ? '' : 's'}. ${list}.`,
         action: null,
       };
     }
 
-    if (/\bwhat(?:'s| is) (?:the )?(?:date|day)\b|\bwhat day is (?:it|today)\b|\btoday's date\b/.test(lower)) {
+    if (/\b(?:clear|delete all|remove all)\s+(?:my\s+)?(?:notes|tasks|reminders)\b/i.test(lower) || /\b(?:smaž|vymaž)\s+(?:všechny\s+)?poznámky\b/i.test(lower)) {
+      this.notes = [];
+      this.saveNotes();
+      return {
+        text: isCs ? 'Všechny tvé poznámky byly smazány.' : 'Cleared all your saved notes.',
+        action: { type: 'notes_updated' },
+      };
+    }
+
+    // 4. Date & Time
+    if (/\b(?:what(?:'s| is) the time|what time is it|current time|kolik je hodin|jaký je čas)\b/i.test(lower)) {
       const now = new Date();
       return {
-        text: `Today is ${now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`,
+        text: isCs
+          ? `Je právě ${now.toLocaleTimeString('cs-CZ', { hour: 'numeric', minute: '2-digit' })}.`
+          : `It is ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
+        action: null,
+      };
+    }
+
+    if (/\b(?:what(?:'s| is) (?:the )?(?:date|day)|what day is (?:it|today)|today's date|kolikátého je dnes|jaké je datum|jaký je den)\b/i.test(lower)) {
+      const now = new Date();
+      return {
+        text: isCs
+          ? `Dnes je ${now.toLocaleDateString('cs-CZ', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`
+          : `Today is ${now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`,
         action: null,
       };
     }
@@ -807,10 +849,11 @@ export class SmartBrain {
     if (math) return { text: math, action: null };
 
     // 6. Capabilities / Help
-    if (/\bwhat can you do\b|\bhelp\b|\byour capabilities\b|\bwho are you\b/.test(lower)) {
+    if (/\b(?:what can you do|help|your capabilities|who are you|co umíš|kdo jsi|pomoc)\b/i.test(lower)) {
       return {
-        text:
-          'I am VoxMind, your voice-first AI assistant with live Speech-to-Text and Text-to-Speech. You can ask me to set countdown timers, save and read back notes, solve math or convert units, answer questions on tech, productivity, and science, tell a joke, or adjust my speaking speed by voice. You can also connect an OpenAI or Gemini API key in Settings anytime.',
+        text: isCs
+          ? 'Jsem VoxMind, tvůj chytrý hlasový asistent s rozpoznáváním řeči (STT) a hlasovým syntetizérem (TTS). Můžeš se mě ptát na matematiku, převody jednotek, nastavit časovač, ukládat poznámky, zeptat se na hlavní města nebo si poslechnout vtip. Stačí klepnout na kouli a mluvit.'
+          : 'I am VoxMind, your voice-first AI assistant with live Speech-to-Text and Text-to-Speech. You can ask me to set countdown timers, save and read back notes, solve math or convert units, answer questions on tech, productivity, and science, tell a joke, or adjust my speaking speed by voice. You can also connect an OpenAI or Gemini API key in Settings anytime.',
         action: null,
       };
     }
@@ -819,14 +862,14 @@ export class SmartBrain {
     if (this.memory.lastTopicId) {
       const topic = KNOWLEDGE_TOPICS.find((t) => t.id === this.memory.lastTopicId);
       if (topic) {
-        if (/\b(?:tell me more|go deeper|elaborate|more detail|continue)\b/.test(lower)) {
+        if (/\b(?:tell me more|go deeper|elaborate|more detail|continue|řekni víc|více informací|pokračuj)\b/i.test(lower)) {
           return { text: topic.more, action: null };
         }
-        if (/\b(?:example|for instance|show me)\b/.test(lower)) {
+        if (/\b(?:example|for instance|show me|příklad|ukaž příklad)\b/i.test(lower)) {
           return { text: topic.example, action: null };
         }
-        if (/\b(?:simpler|eli5|short version|summarize)\b/.test(lower)) {
-          return { text: `In short: ${topic.summary}`, action: null };
+        if (/\b(?:simpler|eli5|short version|summarize|zjednoduš|stručně)\b/i.test(lower)) {
+          return { text: isCs ? `Stručně řečeno: ${topic.summary}` : `In short: ${topic.summary}`, action: null };
         }
       }
     }
@@ -837,21 +880,35 @@ export class SmartBrain {
         this.memory.lastTopicId = topic.id;
         this.saveMemory();
         return {
-          text: `${topic.summary} Would you like more detail or a concrete example?`,
+          text: isCs
+            ? `${topic.summary} Chceš více detailů nebo konkrétní příklad?`
+            : `${topic.summary} Would you like more detail or a concrete example?`,
           action: null,
         };
       }
     }
 
     // 8b. Riddles & Stories & Quotes
-    if (this.memory.lastRiddle && /\b(?:answer|tell me the answer|what is it|give up|solution)\b/.test(lower)) {
+    if (this.memory.lastRiddle && /\b(?:answer|tell me the answer|what is it|give up|solution|odpověď|jaká je odpověď|vzdávám se|řešení)\b/i.test(lower)) {
       const ans = this.memory.lastRiddle.answer;
       this.memory.lastRiddle = null;
       this.saveMemory();
-      return { text: `The answer is: ${ans}`, action: null };
+      return { text: isCs ? `Správná odpověď je: ${ans}` : `The answer is: ${ans}`, action: null };
     }
 
-    if (/\briddle\b/.test(lower)) {
+    if (/\b(?:riddle|hádanka|řekni hádanku)\b/i.test(lower)) {
+      if (isCs) {
+        const csRiddle = {
+          riddle: 'Mám zuby, ale nekoušu. Co jsem?',
+          answer: 'Hřeben.',
+        };
+        this.memory.lastRiddle = csRiddle;
+        this.saveMemory();
+        return {
+          text: `${csRiddle.riddle} Zkus hádat, nebo řekni "jaká je odpověď".`,
+          action: null,
+        };
+      }
       const item = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
       this.memory.lastRiddle = item;
       this.saveMemory();
@@ -861,30 +918,82 @@ export class SmartBrain {
       };
     }
 
-    if (/\b(?:tell me a story|story time|tell a story|bedtime story)\b/.test(lower)) {
+    if (/\b(?:tell me a story|story time|tell a story|bedtime story|vyprávěj příběh|řekni příběh)\b/i.test(lower)) {
+      if (isCs) {
+        return {
+          text: 'V hlubokém pražském starožitnictví našel hodinář kapesní hodinky se třemi ručičkami. Ta nejmenší se nepohybovala podle sekund, ale pouze ve chvíli, kdy jejich majitel někomu nezištně pomohl. Během desítek let se staly těmi nejvíce natahovanými hodinami ve městě.',
+          action: null,
+        };
+      }
       const story = STORIES[Math.floor(Math.random() * STORIES.length)];
       return { text: story, action: null };
     }
 
-    if (/\b(?:quote|inspire me|inspirational quote|words of wisdom)\b/.test(lower)) {
+    if (/\b(?:quote|inspire me|inspirational quote|words of wisdom|citát|moudro)\b/i.test(lower)) {
+      if (isCs) {
+        return { text: '"Budoucnost závisí na tom, co uděláte dnes." — Mahátma Gándhí', action: null };
+      }
       const quote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
       return { text: quote, action: null };
     }
 
     // 8c. Translations
-    const transMatch = lower.match(/(?:how do you say|translate)\s+["']?([a-z\s]+?)["']?\s+(?:in|to|into)\s+([a-z]+)/i);
+    const transMatch = lower.match(/(?:how do you say|translate|jak se řekne|přelož)\s+["']?([a-z\s]+?)["']?\s+(?:in|to|into|do)\s+([a-z]+)/i);
     if (transMatch) {
       const phrase = transMatch[1].trim();
       const lang = transMatch[2].trim();
       if (TRANSLATIONS[phrase] && TRANSLATIONS[phrase][lang]) {
         return {
-          text: `In ${lang}, "${phrase}" is "${TRANSLATIONS[phrase][lang]}".`,
+          text: isCs
+            ? `V jazyce ${lang} se "${phrase}" řekne "${TRANSLATIONS[phrase][lang]}".`
+            : `In ${lang}, "${phrase}" is "${TRANSLATIONS[phrase][lang]}".`,
           action: null,
         };
       }
     }
 
-    // 8d. Capitals
+    // 8d. Capitals (Czech & English)
+    const CS_CAPITALS = {
+      francie: 'Paříž',
+      francouzska: 'Paříž',
+      německa: 'Berlín',
+      nemecka: 'Berlín',
+      japonska: 'Tokio',
+      itálie: 'Řím',
+      italie: 'Řím',
+      španělska: 'Madrid',
+      spanelska: 'Madrid',
+      kanady: 'Ottawa',
+      austrálie: 'Canberra',
+      australie: 'Canberra',
+      usa: 'Washington, D.C.',
+      spojených států: 'Washington, D.C.',
+      brazílie: 'Brasília',
+      brazilie: 'Brasília',
+      indie: 'Nové Dillí',
+      číny: 'Peking',
+      ciny: 'Peking',
+      mexika: 'Mexico City',
+      česka: 'Praha',
+      české republiky: 'Praha',
+      slovenska: 'Bratislava',
+      rakouska: 'Vídeň',
+      polska: 'Varšava',
+      anglie: 'Londýn',
+      velké británie: 'Londýn',
+    };
+
+    const capMatchCs = lower.match(/(?:jaké je )?hlavní město\s+([a-záčďéěíňóřšťúůýž\s]+)/i);
+    if (capMatchCs) {
+      const country = capMatchCs[1].replace(/[?!.]+$/, '').trim();
+      if (CS_CAPITALS[country]) {
+        return {
+          text: `Hlavní město je ${CS_CAPITALS[country]}.`,
+          action: null,
+        };
+      }
+    }
+
     const capMatch = lower.match(/(?:what(?:'s| is) the )?capital of\s+([a-z\s]+)/i);
     if (capMatch) {
       const country = capMatch[1].replace(/[?!.]+$/, '').trim();
@@ -897,72 +1006,124 @@ export class SmartBrain {
     }
 
     // 8e. Science facts
-    if (/\bspeed of light\b/.test(lower)) {
-      return { text: 'The speed of light in a vacuum is approximately 299,792 kilometers per second, or about 186,282 miles per second.', action: null };
+    if (/\b(?:speed of light|rychlost světla)\b/i.test(lower)) {
+      return {
+        text: isCs
+          ? 'Rychlost světla ve vakuu je přibližně 299 792 kilometrů za sekundu.'
+          : 'The speed of light in a vacuum is approximately 299,792 kilometers per second, or about 186,282 miles per second.',
+        action: null,
+      };
     }
-    if (/\bwhy is the sky blue\b/.test(lower)) {
-      return { text: 'The sky appears blue because sunlight scatters off gases in Earth\'s atmosphere, a process called Rayleigh scattering, which scatters short blue wavelengths much more than red ones.', action: null };
+    if (/\b(?:why is the sky blue|proč je obloha modrá)\b/i.test(lower)) {
+      return {
+        text: isCs
+          ? 'Obloha je modrá kvůli Rayleighovu rozptylu: plyny v atmosféře rozptylují sluneční světlo o kratších modrých vlnových délkách mnohem více než červené světlo.'
+          : 'The sky appears blue because sunlight scatters off gases in Earth\'s atmosphere, a process called Rayleigh scattering, which scatters short blue wavelengths much more than red ones.',
+        action: null,
+      };
     }
-    if (/\blargest planet\b/.test(lower)) {
-      return { text: 'Jupiter is the largest planet in our solar system, with a mass more than double all the other planets combined.', action: null };
+    if (/\b(?:largest planet|největší planeta)\b/i.test(lower)) {
+      return {
+        text: isCs
+          ? 'Největší planetou naší sluneční soustavy je Jupiter, který je hmotnější než všechny ostatní planety dohromady.'
+          : 'Jupiter is the largest planet in our solar system, with a mass more than double all the other planets combined.',
+        action: null,
+      };
     }
-    if (/\bclosest planet to the sun\b/.test(lower)) {
-      return { text: 'Mercury is the closest planet to the Sun.', action: null };
+    if (/\b(?:closest planet to the sun|nejbližší planeta ke slunci)\b/i.test(lower)) {
+      return {
+        text: isCs
+          ? 'Nejbližší planetou ke Slunci je Merkur.'
+          : 'Mercury is the closest planet to the Sun.',
+        action: null,
+      };
     }
 
     // 8f. Weather
-    if (/\bwhat(?:'s| is) the weather\b|\bweather today\b|\bis it going to rain\b/.test(lower)) {
+    if (/\b(?:what(?:'s| is) the weather|weather today|is it going to rain|jaké je počasí|jak bude|bude pršet)\b/i.test(lower)) {
       return {
-        text: 'I do not have a live satellite sensor attached, but look out your window or ask about temperatures to convert! You can also connect an OpenAI or Gemini API key in Settings for live web queries.',
+        text: isCs
+          ? 'Nemám přímé napojení na meteorologický satelit, ale podívej se z okna nebo se mě zeptej na převod teplot! V Nastavení můžeš také připojit API klíč pro online dotazy.'
+          : 'I do not have a live satellite sensor attached, but look out your window or ask about temperatures to convert! You can also connect an OpenAI or Gemini API key in Settings for live web queries.',
         action: null,
       };
     }
 
     // 9. Jokes & Coin flip / Dice roll
-    if (/\bjoke\b|\bmake me laugh\b|\bfunny\b/.test(lower)) {
+    if (/\b(?:joke|make me laugh|funny|vtip|řekni vtip|rozvesel mě)\b/i.test(lower)) {
+      if (isCs) {
+        const csJokes = [
+          'Proč programátoři preferují tmavý režim? Protože světlo přitahuje brouky, tedy bugy.',
+          'Ptal jsem se chytrého reproduktoru na vtip o latenci... Stále ještě načítá.',
+          'Víte, proč vývojář zkrachoval? Protože vyčerpal veškerou svou cache.',
+          'Existuje 10 typů lidí na světě: ti, kteří rozumí binární soustavě, a ti, kteří ne.',
+        ];
+        return { text: csJokes[Math.floor(Math.random() * csJokes.length)], action: null };
+      }
       const joke = JOKES[Math.floor(Math.random() * JOKES.length)];
       return { text: joke, action: null };
     }
 
-    if (/\bflip a coin\b|\bheads or tails\b/.test(lower)) {
+    if (/\b(?:flip a coin|heads or tails|hoď mincí|panna nebo orel)\b/i.test(lower)) {
+      if (isCs) {
+        return { text: `Padla ${Math.random() < 0.5 ? 'panna' : 'orel'}.`, action: null };
+      }
       return { text: `It landed on ${Math.random() < 0.5 ? 'heads' : 'tails'}.`, action: null };
     }
 
-    if (/\broll a die\b|\broll a dice\b|\brandom number\b/.test(lower)) {
+    if (/\b(?:roll a die|roll a dice|random number|hoď kostkou|náhodné číslo)\b/i.test(lower)) {
       const roll = Math.floor(Math.random() * 6) + 1;
-      return { text: `You rolled a ${roll}.`, action: null };
+      return { text: isCs ? `Padlo číslo ${roll}.` : `You rolled a ${roll}.`, action: null };
     }
 
     // 10. Greetings & Small talk
-    if (/^(?:hi|hello|hey|good morning|good afternoon|good evening)\b/.test(lower)) {
+    if (/^(?:hi|hello|hey|good morning|good afternoon|good evening|ahoj|čau|dobrý den|dobré ráno)\b/i.test(lower)) {
       const greetingName = this.memory.userName ? `, ${this.memory.userName}` : '';
       return {
-        text: `Hello${greetingName}! I am listening and ready. What would you like to work on or ask?`,
+        text: isCs
+          ? `Ahoj${greetingName}! Slyším tě a jsem připraven. Na co se chceš zeptat nebo co spočítáme?`
+          : `Hello${greetingName}! I am listening and ready. What would you like to work on or ask?`,
         action: null,
       };
     }
 
-    if (/\bhow are you\b/.test(lower)) {
+    if (/\b(?:how are you|jak se máš|jak je)\b/i.test(lower)) {
       return {
-        text: 'Running smoothly and ready to help. Would you like to calculate something, set a timer, or brainstorm an idea?',
+        text: isCs
+          ? 'Mám se skvěle a systémy běží na plné obrátky! Chceš něco spočítat, nastavit časovač nebo probrat nápad?'
+          : 'Running smoothly and ready to help. Would you like to calculate something, set a timer, or brainstorm an idea?',
         action: null,
       };
     }
 
-    if (/\bthank(?:s| you)\b/.test(lower)) {
-      return { text: 'You are welcome! Let me know if you need anything else.', action: null };
+    if (/\b(?:thank(?:s| you)|děkuji|díky|dík)\b/i.test(lower)) {
+      return {
+        text: isCs
+          ? 'Není zač! Kdykoliv budeš cokoliv potřebovat, stačí říct.'
+          : 'You are welcome! Let me know if you need anything else.',
+        action: null,
+      };
     }
 
     // 11. Decision helper / structured brainstorming
-    const vsMatch = text.match(/(.+?)\s+(?:vs\.?|versus|or)\s+(.+)/i);
-    if (vsMatch && lower.includes('should i')) {
+    const vsMatch = text.match(/(.+?)\s+(?:vs\.?|versus|or|nebo)\s+(.+)/i);
+    if (vsMatch && (lower.includes('should i') || lower.includes('mám si vybrat'))) {
       return {
-        text: `When weighing ${vsMatch[1].replace(/^should i\s+/i, '').trim()} versus ${vsMatch[2].replace(/[?]+$/, '').trim()}, compare three things: speed to a working result, long-term flexibility, and how easy it is to reverse later. If you want, tell me your main goal and I will help narrow it down.`,
+        text: isCs
+          ? `Při porovnání zvaž tři faktory: rychlost dosažení výsledku, dlouhodobou flexibilitu a to, jak snadné je rozhodnutí později změnit.`
+          : `When weighing ${vsMatch[1].replace(/^should i\s+/i, '').trim()} versus ${vsMatch[2].replace(/[?]+$/, '').trim()}, compare three things: speed to a working result, long-term flexibility, and how easy it is to reverse later. If you want, tell me your main goal and I will help narrow it down.`,
         action: null,
       };
     }
 
     // 12. General conversational fallback with helpful guidance
+    if (isCs) {
+      return {
+        text: `Slyšel jsem: "${text}". Právě běžím ve vestavěném Smart AI režimu zdarma bez nutnosti zadávat API klíč. Zvládám počítat matematiku, převádět jednotky, časovače i poznámky. Zkus se mě zeptat třeba: "kolik je 15 procent z 240", "nastav časovač na 10 sekund", nebo "co umíš".`,
+        action: null,
+      };
+    }
+
     return {
       text: `I heard "${text}". Right now I am running in Built-in Smart Mode, which handles math, unit conversions, timers, persistent notes, voice commands, and core topics offline. For open-ended world knowledge, you can also add an OpenAI-compatible or Gemini key in Settings—or try asking me to set a timer, convert units, or save a note!`,
       action: null,
