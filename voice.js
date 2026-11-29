@@ -109,6 +109,7 @@ export class VoiceEngine {
 
     rec.onstart = () => {
       this.isListening = true;
+      this.audioCues.playMicStart();
       this.callbacks.onListeningChange?.(true);
       this.startMicVisualizer();
     };
@@ -347,5 +348,67 @@ export class OrbVisualizer {
     ctx.strokeStyle = colorMap[this.mode] || colorMap.idle;
     ctx.lineWidth = 2.5;
     ctx.stroke();
+  }
+}
+
+export class AudioCueManager {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+  }
+
+  ensureContext() {
+    if (!this.ctx && typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  playTone(freq, duration = 0.1, type = 'sine', gainVal = 0.12, delay = 0) {
+    if (!this.enabled || typeof window === 'undefined') return;
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const startTime = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, startTime);
+
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.exponentialRampToValueAtTime(gainVal, startTime + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(startTime);
+      osc.stop(startTime + duration + 0.04);
+    } catch {
+      // Audio context might be restricted
+    }
+  }
+
+  playMicStart() {
+    this.playTone(480, 0.08, 'sine', 0.1, 0);
+    this.playTone(720, 0.11, 'sine', 0.1, 0.07);
+  }
+
+  playMicStop() {
+    this.playTone(560, 0.07, 'sine', 0.08, 0);
+    this.playTone(370, 0.09, 'sine', 0.08, 0.06);
+  }
+
+  playTimerAlert() {
+    for (let i = 0; i < 3; i++) {
+      const offset = i * 0.26;
+      this.playTone(880, 0.09, 'sine', 0.16, offset);
+      this.playTone(1174, 0.12, 'triangle', 0.14, offset + 0.08);
+    }
   }
 }

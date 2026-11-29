@@ -323,6 +323,161 @@ const JOKES = [
   'There are 10 types of people in the world: those who understand binary, and those who do not.',
 ];
 
+const RIDDLES = [
+  {
+    riddle: 'I have keys but no locks. I have space but no room. You can enter, but you cannot go outside. What am I?',
+    answer: 'A keyboard.',
+  },
+  {
+    riddle: 'The more of this there is, the less you see. What is it?',
+    answer: 'Darkness.',
+  },
+  {
+    riddle: 'What gets wetter and wetter the more it dries?',
+    answer: 'A towel.',
+  },
+  {
+    riddle: 'What has to be broken before you can use it?',
+    answer: 'An egg.',
+  },
+];
+
+const STORIES = [
+  'Deep in the observatory, an astronomer caught a repeating radio sequence from a distant galaxy. When deciphered, it was not mathematics, but a song echoing the sound of falling rain.',
+  'A clockmaker in Prague built a pocket watch with an extra hand that only moved when its bearer made someone smile. Over decades, it became the most wound watch in the city.',
+  'An explorer found an ancient stone door high in the misty mountains. When they whispered the secret word learned from forgotten scrolls, the mountain replied in kind: "Welcome home."',
+];
+
+const QUOTES = [
+  '"The future depends on what you do today." — Mahatma Gandhi',
+  '"It always seems impossible until it is done." — Nelson Mandela',
+  '"Simplicity is the soul of efficiency." — Austin Freeman',
+  '"Do not wait to strike till the iron is hot; but make it hot by striking." — William Butler Yeats',
+];
+
+const CAPITALS = {
+  france: 'Paris',
+  germany: 'Berlin',
+  japan: 'Tokyo',
+  italy: 'Rome',
+  spain: 'Madrid',
+  canada: 'Ottawa',
+  australia: 'Canberra',
+  'united states': 'Washington, D.C.',
+  usa: 'Washington, D.C.',
+  brazil: 'Brasília',
+  india: 'New Delhi',
+  china: 'Beijing',
+  mexico: 'Mexico City',
+  'south korea': 'Seoul',
+  'united kingdom': 'London',
+  uk: 'London',
+  england: 'London',
+  egypt: 'Cairo',
+  greece: 'Athens',
+  portugal: 'Lisbon',
+  netherlands: 'Amsterdam',
+  sweden: 'Stockholm',
+  norway: 'Oslo',
+  switzerland: 'Bern',
+  ireland: 'Dublin',
+  'new zealand': 'Wellington',
+  argentina: 'Buenos Aires',
+};
+
+const TRANSLATIONS = {
+  hello: {
+    spanish: 'hola',
+    french: 'bonjour',
+    german: 'hallo',
+    italian: 'ciao',
+    japanese: 'konnichiwa (こんにちは)',
+    portuguese: 'olá',
+    chinese: 'nǐ hǎo (你好)',
+  },
+  'good morning': {
+    spanish: 'buenos días',
+    french: 'bonjour',
+    german: 'guten Morgen',
+    italian: 'buongiorno',
+    japanese: 'ohayō gozaimasu (おはようございます)',
+    portuguese: 'bom dia',
+    chinese: 'zǎoshang hǎo (早上好)',
+  },
+  'thank you': {
+    spanish: 'gracias',
+    french: 'merci',
+    german: 'danke',
+    italian: 'grazie',
+    japanese: 'arigatō (ありがとう)',
+    portuguese: 'obrigado',
+    chinese: 'xièxiè (谢谢)',
+  },
+  thanks: {
+    spanish: 'gracias',
+    french: 'merci',
+    german: 'danke',
+    italian: 'grazie',
+    japanese: 'arigatō (ありがとう)',
+    portuguese: 'obrigado',
+    chinese: 'xièxiè (谢谢)',
+  },
+  goodbye: {
+    spanish: 'adiós',
+    french: 'au revoir',
+    german: 'auf Wiedersehen',
+    italian: 'arrivederci',
+    japanese: 'sayōnara (さようなら)',
+    portuguese: 'adeus',
+    chinese: 'zàijiàn (再见)',
+  },
+  bye: {
+    spanish: 'adiós',
+    french: 'au revoir',
+    german: 'tschüss',
+    italian: 'ciao',
+    japanese: 'ja ne (じゃあね)',
+    portuguese: 'tchau',
+    chinese: 'zàijiàn (再见)',
+  },
+  please: {
+    spanish: 'por favor',
+    french: 's\'il vous plaît',
+    german: 'bitte',
+    italian: 'per favore',
+    japanese: 'onegaishimasu (お願いします)',
+    portuguese: 'por favor',
+    chinese: 'qǐng (请)',
+  },
+  'how are you': {
+    spanish: '¿cómo estás?',
+    french: 'comment allez-vous?',
+    german: 'wie geht es dir?',
+    italian: 'come stai?',
+    japanese: 'o-genki desu ka (お元気ですか)',
+    portuguese: 'como você está?',
+    chinese: 'nǐ hǎo ma (你好吗)',
+  },
+  yes: {
+    spanish: 'sí',
+    french: 'oui',
+    german: 'ja',
+    italian: 'sì',
+    japanese: 'hai (はい)',
+    portuguese: 'sim',
+    chinese: 'shì (是)',
+  },
+  no: {
+    spanish: 'no',
+    french: 'non',
+    german: 'nein',
+    italian: 'no',
+    japanese: 'iie (いいえ)',
+    portuguese: 'não',
+    chinese: 'bù (不)',
+  },
+};
+
 export class SmartBrain {
   constructor() {
     this.notes = this.loadJson(NOTES_STORAGE_KEY, []);
