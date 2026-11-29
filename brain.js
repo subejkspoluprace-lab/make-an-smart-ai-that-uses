@@ -1,0 +1,729 @@
+/**
+ * VoxMind Smart AI Engine
+ * Provides built-in multi-turn reasoning, safe math & unit conversion,
+ * timers, persistent notes, voice command handling, and optional external LLM APIs.
+ */
+
+const NOTES_STORAGE_KEY = 'voxmind_notes_v1';
+const MEMORY_STORAGE_KEY = 'voxmind_memory_v1';
+
+// Safe recursive-descent arithmetic evaluator (no eval / Function).
+function evaluateMathExpression(raw) {
+  const expr = raw
+    .toLowerCase()
+    .replace(/×/g, '*')
+    .replace(/÷/g, '/')
+    .replace(/−/g, '-')
+    .replace(/\bpi\b/g, String(Math.PI))
+    .replace(/\be\b/g, String(Math.E))
+    .trim();
+
+  const tokens = [];
+  let i = 0;
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+    if (/[0-9.]/.test(ch)) {
+      let numStr = '';
+      let dots = 0;
+      while (i < expr.length && /[0-9.]/.test(expr[i])) {
+        if (expr[i] === '.') dots += 1;
+        if (dots > 1) return null;
+        numStr += expr[i];
+        i += 1;
+      }
+      const value = Number(numStr);
+      if (!Number.isFinite(value)) return null;
+      tokens.push({ type: 'num', value });
+      continue;
+    }
+    if (/[a-z]/.test(ch)) {
+      let ident = '';
+      while (i < expr.length && /[a-z]/.test(expr[i])) {
+        ident += expr[i];
+        i += 1;
+      }
+      tokens.push({ type: 'ident', value: ident });
+      continue;
+    }
+    if ('+-*/^()%'.includes(ch)) {
+      tokens.push({ type: 'op', value: ch });
+      i += 1;
+      continue;
+    }
+    return null;
+  }
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const consume = () => tokens[pos++];
+
+  const functions = {
+    sqrt: (x) => (x < 0 ? NaN : Math.sqrt(x)),
+    sin: (x) => Math.sin(x),
+    cos: (x) => Math.cos(x),
+    tan: (x) => Math.tan(x),
+    abs: (x) => Math.abs(x),
+    log: (x) => (x <= 0 ? NaN : Math.log10(x)),
+    ln: (x) => (x <= 0 ? NaN : Math.log(x)),
+    round: (x) => Math.round(x),
+    floor: (x) => Math.floor(x),
+    ceil: (x) => Math.ceil(x),
+  };
+
+  function parseExpression() {
+    let left = parseTerm();
+    if (left === null) return null;
+    while (peek()?.type === 'op' && (peek().value === '+' || peek().value === '-')) {
+      const op = consume().value;
+      const right = parseTerm();
+      if (right === null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseTerm() {
+    let left = parsePower();
+    if (left === null) return null;
+    while (peek()?.type === 'op' && (peek().value === '*' || peek().value === '/' || peek().value === '%')) {
+      const op = consume().value;
+      const right = parsePower();
+      if (right === null) return null;
+      if (op === '*') left *= right;
+      else if (op === '/') {
+        if (right === 0) return NaN;
+        left /= right;
+      } else left %= right;
+    }
+    return left;
+  }
+
+  function parsePower() {
+    let base = parseUnary();
+    if (base === null) return null;
+    if (peek()?.type === 'op' && peek().value === '^') {
+      consume();
+      const exp = parsePower();
+      if (exp === null) return null;
+      base = Math.pow(base, exp);
+    }
+    return base;
+  }
+
+  function parseUnary() {
+    if (peek()?.type === 'op' && (peek().value === '+' || peek().value === '-')) {
+      const op = consume().value;
+      const val = parseUnary();
+      if (val === null) return null;
+      return op === '-' ? -val : val;
+    }
+    return parsePrimary();
+  }
+
+  function parsePrimary() {
+    const tok = peek();
+    if (!tok) return null;
+    if (tok.type === 'num') {
+      consume();
+      return tok.value;
+    }
+    if (tok.type === 'ident' && functions[tok.value]) {
+      const fn = functions[consume().value];
+      if (peek()?.type !== 'op' || peek().value !== '(') return null;
+      consume();
+      const arg = parseExpression();
+      if (arg === null || peek()?.type !== 'op' || peek().value !== ')') return null;
+      consume();
+      return fn(arg);
+    }
+    if (tok.type === 'op' && tok.value === '(') {
+      consume();
+      const val = parseExpression();
+      if (val === null || peek()?.type !== 'op' || peek().value !== ')') return null;
+      consume();
+      return val;
+    }
+    return null;
+  }
+
+  if (tokens.length === 0) return null;
+  const result = parseExpression();
+  if (pos !== tokens.length || result === null || !Number.isFinite(result)) return null;
+  return Number(result.toPrecision(12));
+}
+
+function tryNaturalMath(text) {
+  const lower = text.toLowerCase().trim();
+
+  // Percentage: "15% of 240" or "what is 15 percent of 240"
+  const pctMatch = lower.match(/(-?\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(-?\d+(?:\.\d+)?)/);
+  if (pctMatch) {
+    const pct = Number(pctMatch[1]);
+    const total = Number(pctMatch[2]);
+    const res = Number(((pct / 100) * total).toPrecision(10));
+    return `${pct}% of ${total} is ${res}.`;
+  }
+
+  // Spoken math normalization
+  let normalized = lower
+    .replace(/^(?:what is|what's|calculate|compute|solve|evaluate)\s+/i, '')
+    .replace(/\bsquare root of\s+(-?\d+(?:\.\d+)?)/g, 'sqrt($1)')
+    .replace(/\bplus\b/g, '+')
+    .replace(/\bminus\b/g, '-')
+    .replace(/\btimes\b|\bmultiplied by\b/g, '*')
+    .replace(/\bdivided by\b|\bover\b/g, '/')
+    .replace(/\bto the power of\b|\braised to\b/g, '^')
+    .replace(/\bmodulo\b|\bmod\b/g, '%')
+    .replace(/[?!]+$/g, '')
+    .trim();
+
+  if (/[0-9]/.test(normalized) && /[+\-*/^%()]|\bsqrt\(|\bsin\(|\bcos\(|\btan\(|\blog\(/.test(normalized)) {
+    const result = evaluateMathExpression(normalized);
+    if (result !== null) {
+      return `${normalized} equals ${result}.`;
+    }
+  }
+  return null;
+}
+
+const UNIT_GROUPS = {
+  length: {
+    m: 1, meter: 1, meters: 1, metre: 1, metres: 1,
+    km: 1000, kilometer: 1000, kilometers: 1000, kilometre: 1000, kilometres: 1000,
+    cm: 0.01, centimeter: 0.01, centimeters: 0.01,
+    mm: 0.001, millimeter: 0.001, millimeters: 0.001,
+    mi: 1609.344, mile: 1609.344, miles: 1609.344,
+    ft: 0.3048, foot: 0.3048, feet: 0.3048,
+    in: 0.0254, inch: 0.0254, inches: 0.0254,
+    yd: 0.9144, yard: 0.9144, yards: 0.9144,
+  },
+  weight: {
+    g: 1, gram: 1, grams: 1,
+    kg: 1000, kilogram: 1000, kilograms: 1000,
+    lb: 453.59237, lbs: 453.59237, pound: 453.59237, pounds: 453.59237,
+    oz: 28.3495231, ounce: 28.3495231, ounces: 28.3495231,
+  },
+  speed: {
+    'm/s': 1, mps: 1,
+    'km/h': 1 / 3.6, kph: 1 / 3.6, kmh: 1 / 3.6,
+    mph: 0.44704,
+  },
+  data: {
+    b: 1, byte: 1, bytes: 1,
+    kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4,
+  },
+};
+
+function normalizeTempUnit(u) {
+  const s = u.toLowerCase();
+  if (['c', 'celsius', 'centigrade'].includes(s)) return 'C';
+  if (['f', 'fahrenheit'].includes(s)) return 'F';
+  if (['k', 'kelvin'].includes(s)) return 'K';
+  return null;
+}
+
+function tryUnitConversion(text) {
+  const match = text
+    .toLowerCase()
+    .match(/(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*°?\s*([a-z/]+)\s+(?:to|in|into)\s+°?\s*([a-z/]+)/i);
+  if (!match) return null;
+
+  const value = Number(match[1]);
+  const fromRaw = match[2].toLowerCase();
+  const toRaw = match[3].toLowerCase();
+
+  // Temperature check
+  const tFrom = normalizeTempUnit(fromRaw);
+  const tTo = normalizeTempUnit(toRaw);
+  if (tFrom && tTo) {
+    let celsius = value;
+    if (tFrom === 'F') celsius = (value - 32) * (5 / 9);
+    else if (tFrom === 'K') celsius = value - 273.15;
+
+    let out = celsius;
+    if (tTo === 'F') out = celsius * (9 / 5) + 32;
+    else if (tTo === 'K') out = celsius + 273.15;
+
+    const rounded = Number(out.toFixed(2));
+    return `${value}°${tFrom} is ${rounded}°${tTo}.`;
+  }
+
+  for (const group of Object.values(UNIT_GROUPS)) {
+    if (fromRaw in group && toRaw in group) {
+      const base = value * group[fromRaw];
+      const converted = base / group[toRaw];
+      const rounded = Number(converted.toPrecision(6));
+      return `${value} ${fromRaw} is approximately ${rounded} ${toRaw}.`;
+    }
+  }
+  return null;
+}
+
+const KNOWLEDGE_TOPICS = [
+  {
+    id: 'tts_stt',
+    keywords: ['tts', 'stt', 'speech synthesis', 'speech recognition', 'voice work', 'how do you hear', 'how do you speak'],
+    summary:
+      'Speech-to-Text converts your microphone audio into text using browser speech recognition, while Text-to-Speech turns my reply back into natural spoken audio using Speech Synthesis.',
+    more:
+      'Under the hood, the Web Speech API streams acoustic features for real-time interim captions, then passes the finalized transcript to my reasoning engine. When I respond, long replies are split into clean sentence chunks so speech synthesis stays responsive without cutting out.',
+    example:
+      'For instance, when you say "convert 10 miles to km", STT captures your words live, my unit converter computes 16.0934 km, and TTS speaks the result back immediately.',
+  },
+  {
+    id: 'ai_basics',
+    keywords: ['machine learning', 'neural network', 'how ai works', 'large language model', 'llm', 'transformer'],
+    summary:
+      'Modern AI systems learn statistical patterns from massive datasets using layered neural networks. Language models predict the most helpful next tokens based on context and instructions.',
+    more:
+      'Transformers use an attention mechanism that weighs how every word relates to every other word in a prompt. That allows the model to preserve context across multi-turn conversations, code, and reasoning steps.',
+    example:
+      'For example, in "The trophy did not fit in the suitcase because it was too big", attention links "it" to "trophy" rather than "suitcase".',
+  },
+  {
+    id: 'productivity',
+    keywords: ['focus', 'procrastinat', 'productive', 'pomodoro', 'time management', 'study tip'],
+    summary:
+      'The most reliable way to build momentum is narrowing to one concrete 20-minute block with a clear finish line, rather than planning an entire marathon.',
+    more:
+      'Try the 25/5 Pomodoro cadence: pick one task, close unrelated tabs, work for 25 minutes, and take a 5-minute reset. You can also ask me to set a timer right now.',
+    example:
+      'Say "Set a timer for 25 minutes" or "Remember to finish the draft" and I will track it for you.',
+  },
+  {
+    id: 'algorithms',
+    keywords: ['big o', 'binary search', 'recursion', 'data structure', 'algorithm', 'hash map'],
+    summary:
+      'Good algorithms reduce wasted work: hash maps give near-instant O(1) lookups, while binary search cuts sorted search spaces in half each step for O(log n) speed.',
+    more:
+      'Choosing the right data structure usually matters more than micro-optimizing loops. Arrays excel at indexed scans, sets handle uniqueness, queues manage order, and trees keep data sorted dynamically.',
+    example:
+      'In a phone book of 1 million sorted names, linear scan can take 1,000,000 checks, whereas binary search finds any name in at most 20 steps.',
+  },
+  {
+    id: 'sleep_health',
+    keywords: ['sleep', 'tired', 'energy', 'focus better', 'morning routine'],
+    summary:
+      'Consistent wake times, bright morning light, and avoiding caffeine 8 to 10 hours before bed do more for energy than almost any supplement.',
+    more:
+      'Your circadian rhythm anchors to the first bright light you see after waking and dims naturally when screens and overhead lights stay low an hour before sleep.',
+    example:
+      'A simple reset is getting 10 minutes of outdoor light in the morning and setting a wind-down timer 45 minutes before bed.',
+  },
+];
+
+const JOKES = [
+  'Why do programmers prefer dark mode? Because light attracts bugs.',
+  'I asked my smart speaker for a joke about latency... It is still buffering.',
+  'Why did the developer go broke? Because they used up all their cache.',
+  'There are 10 types of people in the world: those who understand binary, and those who do not.',
+];
+
+export class SmartBrain {
+  constructor() {
+    this.notes = this.loadJson(NOTES_STORAGE_KEY, []);
+    this.memory = this.loadJson(MEMORY_STORAGE_KEY, { userName: null, lastTopicId: null });
+    this.history = [];
+    this.timers = [];
+    this.nextTimerId = 1;
+    this.onTimersChanged = null;
+    this.onTimerExpired = null;
+  }
+
+  loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  saveNotes() {
+    try {
+      localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(this.notes));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  saveMemory() {
+    try {
+      localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(this.memory));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  clearHistory() {
+    this.history = [];
+    this.memory.lastTopicId = null;
+    this.saveMemory();
+  }
+
+  getNotes() {
+    return [...this.notes];
+  }
+
+  deleteNote(index) {
+    if (index >= 0 && index < this.notes.length) {
+      this.notes.splice(index, 1);
+      this.saveNotes();
+      return true;
+    }
+    return false;
+  }
+
+  getActiveTimers() {
+    const now = Date.now();
+    return this.timers.map((t) => ({
+      id: t.id,
+      label: t.label,
+      remainingMs: Math.max(0, t.endsAt - now),
+    }));
+  }
+
+  cancelTimer(id) {
+    const idx = this.timers.findIndex((t) => t.id === id);
+    if (idx !== -1) {
+      clearTimeout(this.timers[idx].timeoutId);
+      this.timers.splice(idx, 1);
+      this.onTimersChanged?.(this.getActiveTimers());
+      return true;
+    }
+    return false;
+  }
+
+  startTimer(seconds, label = 'Timer') {
+    const id = this.nextTimerId++;
+    const endsAt = Date.now() + seconds * 1000;
+    const timeoutId = setTimeout(() => {
+      this.timers = this.timers.filter((t) => t.id !== id);
+      this.onTimersChanged?.(this.getActiveTimers());
+      this.onTimerExpired?.(label, seconds);
+    }, seconds * 1000);
+
+    this.timers.push({ id, label, endsAt, timeoutId });
+    this.onTimersChanged?.(this.getActiveTimers());
+    return id;
+  }
+
+  async respond(userText, settings) {
+    const cleaned = userText.trim();
+    if (!cleaned) return { text: '', action: null };
+
+    this.history.push({ role: 'user', content: cleaned });
+    if (this.history.length > 20) this.history = this.history.slice(-20);
+
+    // Always evaluate immediate local device/voice actions first
+    const localCommand = this.tryVoiceCommand(cleaned);
+    if (localCommand) {
+      this.history.push({ role: 'assistant', content: localCommand.text });
+      return localCommand;
+    }
+
+    // If user configured an external LLM API, use it with graceful fallback
+    if (settings.aiProvider === 'openai' && settings.apiKey) {
+      try {
+        const reply = await this.callOpenAICompatible(settings);
+        this.history.push({ role: 'assistant', content: reply });
+        return { text: reply, action: null };
+      } catch (err) {
+        const fallback = `External AI request failed (${err.message}). Falling back to my built-in engine: ${this.respondLocally(cleaned).text}`;
+        this.history.push({ role: 'assistant', content: fallback });
+        return { text: fallback, action: null };
+      }
+    }
+
+    if (settings.aiProvider === 'gemini' && settings.apiKey) {
+      try {
+        const reply = await this.callGemini(settings);
+        this.history.push({ role: 'assistant', content: reply });
+        return { text: reply, action: null };
+      } catch (err) {
+        const fallback = `Gemini request failed (${err.message}). Falling back to my built-in engine: ${this.respondLocally(cleaned).text}`;
+        this.history.push({ role: 'assistant', content: fallback });
+        return { text: fallback, action: null };
+      }
+    }
+
+    const local = this.respondLocally(cleaned);
+    this.history.push({ role: 'assistant', content: local.text });
+    return local;
+  }
+
+  tryVoiceCommand(text) {
+    const lower = text.toLowerCase().trim();
+
+    if (/^(?:stop listening|pause listening|go to sleep|mic off)\b/.test(lower)) {
+      return { text: 'Okay, pausing the microphone.', action: { type: 'stop_listening' } };
+    }
+    if (/^(?:mute|be quiet|voice off|turn off voice)\b/.test(lower)) {
+      return { text: 'Voice output muted.', action: { type: 'mute_tts', value: true } };
+    }
+    if (/^(?:unmute|voice on|turn on voice)\b/.test(lower)) {
+      return { text: 'Voice output is back on.', action: { type: 'mute_tts', value: false } };
+    }
+    if (/\bspeak faster\b|\btalk faster\b|\bfaster voice\b/.test(lower)) {
+      return { text: 'Increasing my speech speed.', action: { type: 'adjust_rate', delta: 0.15 } };
+    }
+    if (/\bspeak slower\b|\btalk slower\b|\bslower voice\b/.test(lower)) {
+      return { text: 'Slowing down my speech.', action: { type: 'adjust_rate', delta: -0.15 } };
+    }
+    if (/^(?:clear chat|clear conversation|reset chat|start over)\b/.test(lower)) {
+      return { text: 'Conversation cleared. Ready whenever you are.', action: { type: 'clear_chat' } };
+    }
+    return null;
+  }
+
+  respondLocally(text) {
+    const lower = text.toLowerCase().trim();
+
+    // 1. Name memory
+    const nameSet = text.match(/(?:my name is|call me|i am|i'm)\s+([a-zA-Z][a-zA-Z'-]{1,24})\b/i);
+    if (nameSet && !/^(?:a |an |the |here|ready|fine|good|happy|tired|doing)/i.test(nameSet[1])) {
+      const name = nameSet[1][0].toUpperCase() + nameSet[1].slice(1);
+      this.memory.userName = name;
+      this.saveMemory();
+      return { text: `Nice to meet you, ${name}. I will remember your name.`, action: null };
+    }
+
+    if (/\bwhat(?:'s| is) my name\b|\bwho am i\b/.test(lower)) {
+      return {
+        text: this.memory.userName
+          ? `Your name is ${this.memory.userName}.`
+          : 'You have not told me your name yet. Say "my name is" followed by your name.',
+        action: null,
+      };
+    }
+
+    // 2. Timers
+    const timerMatch = lower.match(/(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b(?:\s+(?:for|to|called|named)\s+(.+))?/i);
+    if (timerMatch) {
+      const amount = Number(timerMatch[1]);
+      const unit = timerMatch[2].toLowerCase();
+      const label = timerMatch[3]?.trim() || `${amount} ${unit} timer`;
+      let seconds = amount;
+      if (unit.startsWith('m')) seconds = amount * 60;
+      else if (unit.startsWith('h')) seconds = amount * 3600;
+      seconds = Math.max(1, Math.min(86400, Math.round(seconds)));
+      this.startTimer(seconds, label);
+      return {
+        text: `Timer started for ${amount} ${unit}${timerMatch[3] ? ` for ${label}` : ''}. I will announce when it finishes.`,
+        action: null,
+      };
+    }
+
+    if (/\b(?:cancel|stop|clear)\s+(?:all\s+)?timers?\b/.test(lower)) {
+      const count = this.timers.length;
+      [...this.timers].forEach((t) => this.cancelTimer(t.id));
+      return {
+        text: count > 0 ? `Cancelled ${count} active timer${count > 1 ? 's' : ''}.` : 'There are no active timers right now.',
+        action: null,
+      };
+    }
+
+    // 3. Notes & Reminders
+    const noteAdd = text.match(/^(?:remember(?:\s+to|\s+that)?|save\s+(?:a\s+)?note(?:\s+to)?|add\s+(?:a\s+)?(?:note|task|reminder)(?:\s+to)?|remind me to)\s+(.+)/i);
+    if (noteAdd) {
+      const note = noteAdd[1].trim().replace(/[.]+$/, '');
+      this.notes.push({ text: note, createdAt: new Date().toISOString() });
+      this.saveNotes();
+      return {
+        text: `Got it. I saved "${note}" to your notes. You now have ${this.notes.length} note${this.notes.length === 1 ? '' : 's'}.`,
+        action: { type: 'notes_updated' },
+      };
+    }
+
+    if (/\b(?:what(?:'s| are) (?:on )?my (?:notes|list|tasks|reminders)|read my notes|show my notes)\b/.test(lower)) {
+      if (this.notes.length === 0) {
+        return { text: 'Your notes list is empty. Say "remember to" followed by anything you want saved.', action: null };
+      }
+      const list = this.notes.map((n, idx) => `${idx + 1}: ${n.text}`).join('. ');
+      return { text: `You have ${this.notes.length} saved note${this.notes.length === 1 ? '' : 's'}. ${list}.`, action: null };
+    }
+
+    if (/\b(?:clear|delete all|remove all)\s+(?:my\s+)?(?:notes|tasks|reminders)\b/.test(lower)) {
+      this.notes = [];
+      this.saveNotes();
+      return { text: 'Cleared all your saved notes.', action: { type: 'notes_updated' } };
+    }
+
+    // 4. Date & Time
+    if (/\bwhat(?:'s| is) the time\b|\bwhat time is it\b|\bcurrent time\b/.test(lower)) {
+      const now = new Date();
+      return {
+        text: `It is ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`,
+        action: null,
+      };
+    }
+
+    if (/\bwhat(?:'s| is) (?:the )?(?:date|day)\b|\bwhat day is (?:it|today)\b|\btoday's date\b/.test(lower)) {
+      const now = new Date();
+      return {
+        text: `Today is ${now.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`,
+        action: null,
+      };
+    }
+
+    // 5. Unit conversions & Math
+    const conversion = tryUnitConversion(text);
+    if (conversion) return { text: conversion, action: null };
+
+    const math = tryNaturalMath(text);
+    if (math) return { text: math, action: null };
+
+    // 6. Capabilities / Help
+    if (/\bwhat can you do\b|\bhelp\b|\byour capabilities\b|\bwho are you\b/.test(lower)) {
+      return {
+        text:
+          'I am VoxMind, your voice-first AI assistant with live Speech-to-Text and Text-to-Speech. You can ask me to set countdown timers, save and read back notes, solve math or convert units, answer questions on tech, productivity, and science, tell a joke, or adjust my speaking speed by voice. You can also connect an OpenAI or Gemini API key in Settings anytime.',
+        action: null,
+      };
+    }
+
+    // 7. Follow-up awareness ("tell me more", "give an example", "explain simpler")
+    if (this.memory.lastTopicId) {
+      const topic = KNOWLEDGE_TOPICS.find((t) => t.id === this.memory.lastTopicId);
+      if (topic) {
+        if (/\b(?:tell me more|go deeper|elaborate|more detail|continue)\b/.test(lower)) {
+          return { text: topic.more, action: null };
+        }
+        if (/\b(?:example|for instance|show me)\b/.test(lower)) {
+          return { text: topic.example, action: null };
+        }
+        if (/\b(?:simpler|eli5|short version|summarize)\b/.test(lower)) {
+          return { text: `In short: ${topic.summary}`, action: null };
+        }
+      }
+    }
+
+    // 8. Knowledge topics
+    for (const topic of KNOWLEDGE_TOPICS) {
+      if (topic.keywords.some((kw) => lower.includes(kw))) {
+        this.memory.lastTopicId = topic.id;
+        this.saveMemory();
+        return {
+          text: `${topic.summary} Would you like more detail or a concrete example?`,
+          action: null,
+        };
+      }
+    }
+
+    // 9. Jokes & Coin flip / Dice roll
+    if (/\bjoke\b|\bmake me laugh\b|\bfunny\b/.test(lower)) {
+      const joke = JOKES[Math.floor(Math.random() * JOKES.length)];
+      return { text: joke, action: null };
+    }
+
+    if (/\bflip a coin\b|\bheads or tails\b/.test(lower)) {
+      return { text: `It landed on ${Math.random() < 0.5 ? 'heads' : 'tails'}.`, action: null };
+    }
+
+    if (/\broll a die\b|\broll a dice\b|\brandom number\b/.test(lower)) {
+      const roll = Math.floor(Math.random() * 6) + 1;
+      return { text: `You rolled a ${roll}.`, action: null };
+    }
+
+    // 10. Greetings & Small talk
+    if (/^(?:hi|hello|hey|good morning|good afternoon|good evening)\b/.test(lower)) {
+      const greetingName = this.memory.userName ? `, ${this.memory.userName}` : '';
+      return {
+        text: `Hello${greetingName}! I am listening and ready. What would you like to work on or ask?`,
+        action: null,
+      };
+    }
+
+    if (/\bhow are you\b/.test(lower)) {
+      return {
+        text: 'Running smoothly and ready to help. Would you like to calculate something, set a timer, or brainstorm an idea?',
+        action: null,
+      };
+    }
+
+    if (/\bthank(?:s| you)\b/.test(lower)) {
+      return { text: 'You are welcome! Let me know if you need anything else.', action: null };
+    }
+
+    // 11. Decision helper / structured brainstorming
+    const vsMatch = text.match(/(.+?)\s+(?:vs\.?|versus|or)\s+(.+)/i);
+    if (vsMatch && lower.includes('should i')) {
+      return {
+        text: `When weighing ${vsMatch[1].replace(/^should i\s+/i, '').trim()} versus ${vsMatch[2].replace(/[?]+$/, '').trim()}, compare three things: speed to a working result, long-term flexibility, and how easy it is to reverse later. If you want, tell me your main goal and I will help narrow it down.`,
+        action: null,
+      };
+    }
+
+    // 12. General conversational fallback with helpful guidance
+    return {
+      text: `I heard "${cleaned}". Right now I am running in Built-in Smart Mode, which handles math, unit conversions, timers, persistent notes, voice commands, and core topics offline. For open-ended world knowledge, you can also add an OpenAI-compatible or Gemini key in Settings—or try asking me to set a timer, convert units, or save a note!`,
+      action: null,
+    };
+  }
+
+  async callOpenAICompatible(settings) {
+    const base = (settings.apiBase || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const model = settings.apiModel || 'gpt-4o-mini';
+    const systemPrompt =
+      'You are VoxMind, a sharp, concise voice AI assistant. Your replies will be read aloud with Text-to-Speech, so keep responses natural, clear, under 4 sentences unless asked for detail, and avoid heavy markdown formatting.';
+
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      ...this.history.slice(-10),
+    ];
+
+    const res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.apiKey}`,
+      },
+      body: JSON.stringify({ model, messages, temperature: 0.7 }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    const content = data.choices?.[0]?.message?.content?.trim();
+    if (!content) throw new Error('Empty response');
+    return content;
+  }
+
+  async callGemini(settings) {
+    const model = settings.apiModel || 'gemini-2.5-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey)}`;
+
+    const contents = this.history.slice(-10).map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [
+            {
+              text: 'You are VoxMind, a concise voice AI assistant. Replies are spoken via TTS, so use natural spoken phrasing without markdown symbols.',
+            },
+          ],
+        },
+        contents,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('').trim();
+    if (!text) throw new Error('Empty response');
+    return text;
+  }
+}
