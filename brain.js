@@ -159,24 +159,34 @@ function evaluateMathExpression(raw) {
 function tryNaturalMath(text) {
   const lower = text.toLowerCase().trim();
 
-  // Percentage: "15% of 240" or "what is 15 percent of 240"
-  const pctMatch = lower.match(/(-?\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(-?\d+(?:\.\d+)?)/);
-  if (pctMatch) {
-    const pct = Number(pctMatch[1]);
-    const total = Number(pctMatch[2]);
+  // Percentage: "15% of 240" or "15 procent z 240"
+  const pctEn = lower.match(/(-?\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(-?\d+(?:\.\d+)?)/);
+  if (pctEn) {
+    const pct = Number(pctEn[1]);
+    const total = Number(pctEn[2]);
     const res = Number(((pct / 100) * total).toPrecision(10));
     return `${pct}% of ${total} is ${res}.`;
+  }
+  const pctCs = lower.match(/(-?\d+(?:\.\d+)?)\s*(?:%|procent(?:a)?)\s+z\s+(-?\d+(?:\.\d+)?)/);
+  if (pctCs) {
+    const pct = Number(pctCs[1]);
+    const total = Number(pctCs[2]);
+    const res = Number(((pct / 100) * total).toPrecision(10));
+    return `${pct}% z ${total} je ${res}.`;
   }
 
   // Spoken math normalization
   let normalized = lower
-    .replace(/^(?:what is|what's|calculate|compute|solve|evaluate)\s+(?:the\s+)?/i, '')
+    .replace(/^(?:what is|what's|calculate|compute|solve|evaluate|kolik je|spočítej|spočti|vypočítej)\s+(?:the\s+)?/i, '')
     .replace(/\b(?:the\s+)?square root of\s+(-?\d+(?:\.\d+)?)/g, 'sqrt($1)')
+    .replace(/\b(?:druhá\s+)?odmocnina\s+z(?:e)?\s+(-?\d+(?:\.\d+)?)/g, 'sqrt($1)')
     .replace(/\bplus\b/g, '+')
-    .replace(/\bminus\b/g, '-')
-    .replace(/\btimes\b|\bmultiplied by\b/g, '*')
-    .replace(/\bdivided by\b|\bover\b/g, '/')
+    .replace(/\bminus\b|\bmínus\b/g, '-')
+    .replace(/\btimes\b|\bmultiplied by\b|\bkrát\b/g, '*')
+    .replace(/\bdivided by\b|\bover\b|\bděleno\b|\blomeno\b/g, '/')
     .replace(/\bto the power of\b|\braised to\b/g, '^')
+    .replace(/\bna druhou\b/g, '^2')
+    .replace(/\bna třetí\b/g, '^3')
     .replace(/\bmodulo\b|\bmod\b/g, '%')
     .replace(/[?!]+$/g, '')
     .trim();
@@ -184,6 +194,9 @@ function tryNaturalMath(text) {
   if (/[0-9]/.test(normalized) && /[+\-*/^%()]|\bsqrt\(|\bsin\(|\bcos\(|\btan\(|\blog\(/.test(normalized)) {
     const result = evaluateMathExpression(normalized);
     if (result !== null) {
+      if (/[áčďéěíňóřšťúůýž]|kolik|z\s+\d/i.test(lower)) {
+        return `Výsledek je ${result}.`;
+      }
       return `${normalized} equals ${result}.`;
     }
   }
@@ -192,19 +205,19 @@ function tryNaturalMath(text) {
 
 const UNIT_GROUPS = {
   length: {
-    m: 1, meter: 1, meters: 1, metre: 1, metres: 1,
-    km: 1000, kilometer: 1000, kilometers: 1000, kilometre: 1000, kilometres: 1000,
-    cm: 0.01, centimeter: 0.01, centimeters: 0.01,
-    mm: 0.001, millimeter: 0.001, millimeters: 0.001,
-    mi: 1609.344, mile: 1609.344, miles: 1609.344,
-    ft: 0.3048, foot: 0.3048, feet: 0.3048,
-    in: 0.0254, inch: 0.0254, inches: 0.0254,
+    m: 1, meter: 1, meters: 1, metre: 1, metres: 1, metr: 1, metrů: 1, metry: 1,
+    km: 1000, kilometer: 1000, kilometers: 1000, kilometre: 1000, kilometres: 1000, kilometr: 1000, kilometrů: 1000, kilometry: 1000,
+    cm: 0.01, centimeter: 0.01, centimeters: 0.01, centimetr: 0.01, centimetrů: 0.01,
+    mm: 0.001, millimeter: 0.001, millimeters: 0.001, milimetr: 0.001, milimetrů: 0.001,
+    mi: 1609.344, mile: 1609.344, miles: 1609.344, míle: 1609.344, mílí: 1609.344,
+    ft: 0.3048, foot: 0.3048, feet: 0.3048, stop: 0.3048, stopy: 0.3048,
+    in: 0.0254, inch: 0.0254, inches: 0.0254, palců: 0.0254, palce: 0.0254,
     yd: 0.9144, yard: 0.9144, yards: 0.9144,
   },
   weight: {
-    g: 1, gram: 1, grams: 1,
-    kg: 1000, kilogram: 1000, kilograms: 1000,
-    lb: 453.59237, lbs: 453.59237, pound: 453.59237, pounds: 453.59237,
+    g: 1, gram: 1, grams: 1, gramů: 1, gramy: 1,
+    kg: 1000, kilogram: 1000, kilograms: 1000, kilo: 1000, kilogramů: 1000, kila: 1000,
+    lb: 453.59237, lbs: 453.59237, pound: 453.59237, pounds: 453.59237, liber: 453.59237, libry: 453.59237,
     oz: 28.3495231, ounce: 28.3495231, ounces: 28.3495231,
   },
   speed: {
@@ -213,14 +226,14 @@ const UNIT_GROUPS = {
     mph: 0.44704,
   },
   data: {
-    b: 1, byte: 1, bytes: 1,
+    b: 1, byte: 1, bytes: 1, bajtů: 1,
     kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4,
   },
 };
 
 function normalizeTempUnit(u) {
   const s = u.toLowerCase();
-  if (['c', 'celsius', 'centigrade'].includes(s)) return 'C';
+  if (['c', 'celsius', 'centigrade', 'celsia'].includes(s)) return 'C';
   if (['f', 'fahrenheit'].includes(s)) return 'F';
   if (['k', 'kelvin'].includes(s)) return 'K';
   return null;
@@ -229,12 +242,13 @@ function normalizeTempUnit(u) {
 function tryUnitConversion(text) {
   const match = text
     .toLowerCase()
-    .match(/(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*°?\s*([a-z/]+)\s+(?:to|in|into)\s+°?\s*([a-z/]+)/i);
+    .match(/(?:convert|převeď\s+)?(-?\d+(?:\.\d+)?)\s*°?\s*([a-záčďéěíňóřšťúůýž/]+)\s+(?:to|in|into|na|do)\s+°?\s*([a-záčďéěíňóřšťúůýž/]+)/i);
   if (!match) return null;
 
   const value = Number(match[1]);
   const fromRaw = match[2].toLowerCase();
   const toRaw = match[3].toLowerCase();
+  const isCs = /[áčďéěíňóřšťúůýž]|převeď|na|do/i.test(text);
 
   // Temperature check
   const tFrom = normalizeTempUnit(fromRaw);
@@ -249,7 +263,9 @@ function tryUnitConversion(text) {
     else if (tTo === 'K') out = celsius + 273.15;
 
     const rounded = Number(out.toFixed(2));
-    return `${value}°${tFrom} is ${rounded}°${tTo}.`;
+    return isCs
+      ? `${value}°${tFrom} je ${rounded}°${tTo}.`
+      : `${value}°${tFrom} is ${rounded}°${tTo}.`;
   }
 
   for (const group of Object.values(UNIT_GROUPS)) {
@@ -257,7 +273,9 @@ function tryUnitConversion(text) {
       const base = value * group[fromRaw];
       const converted = base / group[toRaw];
       const rounded = Number(converted.toPrecision(6));
-      return `${value} ${fromRaw} is approximately ${rounded} ${toRaw}.`;
+      return isCs
+        ? `${value} ${fromRaw} je přibližně ${rounded} ${toRaw}.`
+        : `${value} ${fromRaw} is approximately ${rounded} ${toRaw}.`;
     }
   }
   return null;

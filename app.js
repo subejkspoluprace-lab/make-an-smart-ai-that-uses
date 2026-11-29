@@ -87,6 +87,8 @@ const el = {
   apiModelInput: document.getElementById('apiModelInput'),
   apiKeyInput: document.getElementById('apiKeyInput'),
   notesList: document.getElementById('notesList'),
+  revertBuiltinBtn: document.getElementById('revertBuiltinBtn'),
+  doneDrawerBtn: document.getElementById('doneDrawerBtn'),
 };
 
 const settings = loadSettings();
@@ -225,25 +227,60 @@ function populateVoices(voices) {
     return;
   }
 
+  const langCode = (settings.sttLang || 'en').split('-')[0].toLowerCase();
+  const matching = [];
+  const others = [];
+
   voices.forEach((v) => {
-    const opt = document.createElement('option');
-    opt.value = v.voiceURI;
-    opt.textContent = `${v.name} (${v.lang})`;
-    el.ttsVoiceSelect.appendChild(opt);
+    const vLang = (v.lang || '').toLowerCase().replace('_', '-');
+    if (vLang.startsWith(langCode)) {
+      matching.push(v);
+    } else {
+      others.push(v);
+    }
   });
+
+  const appendList = (list, parent) => {
+    list.forEach((v) => {
+      const opt = document.createElement('option');
+      opt.value = v.voiceURI;
+      opt.textContent = `${v.name} (${v.lang})`;
+      parent.appendChild(opt);
+    });
+  };
+
+  if (matching.length > 0) {
+    const groupRec = document.createElement('optgroup');
+    groupRec.label = `★ Doporučeno pro ${settings.sttLang} (Recommended)`;
+    appendList(matching, groupRec);
+    el.ttsVoiceSelect.appendChild(groupRec);
+
+    if (others.length > 0) {
+      const groupOther = document.createElement('optgroup');
+      groupOther.label = 'Ostatní hlasy (Other Voices)';
+      appendList(others, groupOther);
+      el.ttsVoiceSelect.appendChild(groupOther);
+    }
+  } else {
+    appendList(voices, el.ttsVoiceSelect);
+  }
+
+  // Ensure current selection matches language if available
+  const currentMatches = matching.some((v) => v.voiceURI === settings.voiceURI);
+  if (!currentMatches && matching.length > 0) {
+    const preferred =
+      matching.find((v) => /natural|google|samantha|aria|jenny/i.test(v.name)) ||
+      matching[0];
+    settings.voiceURI = preferred.voiceURI;
+    saveSettings(settings);
+  }
 
   if (settings.voiceURI && voices.some((v) => v.voiceURI === settings.voiceURI)) {
     el.ttsVoiceSelect.value = settings.voiceURI;
-  } else {
-    const preferred =
-      voices.find((v) => v.lang.startsWith('en') && /natural|google|samantha|aria|jenny/i.test(v.name)) ||
-      voices.find((v) => v.lang.startsWith('en')) ||
-      voices[0];
-    if (preferred) {
-      settings.voiceURI = preferred.voiceURI;
-      el.ttsVoiceSelect.value = preferred.voiceURI;
-      saveSettings(settings);
-    }
+  } else if (voices[0]) {
+    settings.voiceURI = voices[0].voiceURI;
+    el.ttsVoiceSelect.value = voices[0].voiceURI;
+    saveSettings(settings);
   }
 }
 
@@ -471,10 +508,20 @@ function closeSettings() {
 el.settingsBtn.addEventListener('click', openSettings);
 el.closeSettingsBtn.addEventListener('click', closeSettings);
 el.settingsBackdrop.addEventListener('click', closeSettings);
+if (el.doneDrawerBtn) el.doneDrawerBtn.addEventListener('click', closeSettings);
+
+if (el.revertBuiltinBtn) {
+  el.revertBuiltinBtn.addEventListener('click', () => {
+    settings.aiProvider = 'builtin';
+    saveSettings(settings);
+    syncSettingsUI();
+  });
+}
 
 el.sttLangSelect.addEventListener('change', () => {
   settings.sttLang = el.sttLangSelect.value;
   saveSettings(settings);
+  populateVoices(voice.voices);
 });
 
 el.autoListenToggle.addEventListener('change', () => {
@@ -500,7 +547,11 @@ el.ttsPitchRange.addEventListener('input', () => {
 });
 
 el.testVoiceBtn.addEventListener('click', () => {
-  speakReply('Hello! This is VoxMind testing your selected voice and speech settings.', false);
+  const isCs = (settings.sttLang || '').startsWith('cs');
+  const sample = isCs
+    ? 'Ahoj! Toto je VoxMind a zkouším nastavení tvého hlasu.'
+    : 'Hello! This is VoxMind testing your selected voice and speech settings.';
+  speakReply(sample, false);
 });
 
 el.aiProviderSelect.addEventListener('change', () => {
