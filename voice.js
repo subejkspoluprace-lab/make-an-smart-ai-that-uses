@@ -31,6 +31,8 @@ export class VoiceEngine {
       onVoicesLoaded: null,
     };
 
+    this.audioCues = new AudioCueManager();
+
     if (this.ttsSupported) {
       this.refreshVoices();
       window.speechSynthesis.addEventListener('voiceschanged', () => this.refreshVoices());
