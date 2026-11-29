@@ -4,5 +4,18 @@
   "createdAt": "2026-11-29T10:59:54.808Z",
   "filename": "69b4e3bb-227f-4ee5-a233-74cc7c569123.json",
   "geminiStarted": false,
-  "messages": []
+  "messages": [
+    {
+      "id": "dd57036d-94ae-42a0-951c-c76c31d1b853",
+      "role": "user",
+      "content": "make an smart ai that uses TTS, STT",
+      "status": "pending",
+      "model": "gemini-3.8-flash-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-11-29T11:00:21.312Z",
+      "sender": "ios",
+      "is_cancelled": false
+    }
+  ]
 }
