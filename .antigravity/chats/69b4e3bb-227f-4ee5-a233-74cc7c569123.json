@@ -76,6 +76,18 @@
       "created_at": "2026-11-29T11:12:23.336Z",
       "sender": "macOS",
       "is_cancelled": false
+    },
+    {
+      "id": "757acbbf-b3ab-48aa-a166-302e5ce9aabb",
+      "role": "user",
+      "content": "I attached an image: .antigravity/uploads/photo-1795950773-ed4e7aea.jpg.\n\nbro",
+      "status": "pending",
+      "model": "gemini-3.8-flash-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-11-29T11:13:01.400Z",
+      "sender": "ios",
+      "is_cancelled": false
     }
   ]
 }
