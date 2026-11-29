@@ -379,13 +379,17 @@ voice.callbacks.onSttError = (msg) => {
 // Brain timer callbacks
 brain.onTimersChanged = () => renderTimers();
 brain.onTimerExpired = (label) => {
+  voice.audioCues.playTimerAlert();
   const alertMsg = `Timer complete: ${label}.`;
   appendMessage('assistant', alertMsg);
   speakReply(alertMsg, false);
 };
 
 // Event listeners
-el.micOrbBtn.addEventListener('click', toggleListening);
+el.micOrbBtn.addEventListener('click', () => {
+  voice.audioCues.ensureContext();
+  toggleListening();
+});
 el.stopSpeakBtn.addEventListener('click', () => {
   userPausedLoop = true;
   voice.stopSpeaking();

@@ -769,6 +769,81 @@ export class SmartBrain {
       }
     }
 
+    // 8b. Riddles & Stories & Quotes
+    if (this.memory.lastRiddle && /\b(?:answer|tell me the answer|what is it|give up|solution)\b/.test(lower)) {
+      const ans = this.memory.lastRiddle.answer;
+      this.memory.lastRiddle = null;
+      this.saveMemory();
+      return { text: `The answer is: ${ans}`, action: null };
+    }
+
+    if (/\briddle\b/.test(lower)) {
+      const item = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
+      this.memory.lastRiddle = item;
+      this.saveMemory();
+      return {
+        text: `${item.riddle} Take a guess, or say "what is the answer" when you want to know.`,
+        action: null,
+      };
+    }
+
+    if (/\b(?:tell me a story|story time|tell a story|bedtime story)\b/.test(lower)) {
+      const story = STORIES[Math.floor(Math.random() * STORIES.length)];
+      return { text: story, action: null };
+    }
+
+    if (/\b(?:quote|inspire me|inspirational quote|words of wisdom)\b/.test(lower)) {
+      const quote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+      return { text: quote, action: null };
+    }
+
+    // 8c. Translations
+    const transMatch = lower.match(/(?:how do you say|translate)\s+["']?([a-z\s]+?)["']?\s+(?:in|to|into)\s+([a-z]+)/i);
+    if (transMatch) {
+      const phrase = transMatch[1].trim();
+      const lang = transMatch[2].trim();
+      if (TRANSLATIONS[phrase] && TRANSLATIONS[phrase][lang]) {
+        return {
+          text: `In ${lang}, "${phrase}" is "${TRANSLATIONS[phrase][lang]}".`,
+          action: null,
+        };
+      }
+    }
+
+    // 8d. Capitals
+    const capMatch = lower.match(/(?:what(?:'s| is) the )?capital of\s+([a-z\s]+)/i);
+    if (capMatch) {
+      const country = capMatch[1].replace(/[?!.]+$/, '').trim();
+      if (CAPITALS[country]) {
+        return {
+          text: `The capital of ${country} is ${CAPITALS[country]}.`,
+          action: null,
+        };
+      }
+    }
+
+    // 8e. Science facts
+    if (/\bspeed of light\b/.test(lower)) {
+      return { text: 'The speed of light in a vacuum is approximately 299,792 kilometers per second, or about 186,282 miles per second.', action: null };
+    }
+    if (/\bwhy is the sky blue\b/.test(lower)) {
+      return { text: 'The sky appears blue because sunlight scatters off gases in Earth\'s atmosphere, a process called Rayleigh scattering, which scatters short blue wavelengths much more than red ones.', action: null };
+    }
+    if (/\blargest planet\b/.test(lower)) {
+      return { text: 'Jupiter is the largest planet in our solar system, with a mass more than double all the other planets combined.', action: null };
+    }
+    if (/\bclosest planet to the sun\b/.test(lower)) {
+      return { text: 'Mercury is the closest planet to the Sun.', action: null };
+    }
+
+    // 8f. Weather
+    if (/\bwhat(?:'s| is) the weather\b|\bweather today\b|\bis it going to rain\b/.test(lower)) {
+      return {
+        text: 'I do not have a live satellite sensor attached, but look out your window or ask about temperatures to convert! You can also connect an OpenAI or Gemini API key in Settings for live web queries.',
+        action: null,
+      };
+    }
+
     // 9. Jokes & Coin flip / Dice roll
     if (/\bjoke\b|\bmake me laugh\b|\bfunny\b/.test(lower)) {
       const joke = JOKES[Math.floor(Math.random() * JOKES.length)];
