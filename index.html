@@ -141,7 +141,7 @@
   <aside id="settingsDrawer" class="settings-drawer" aria-label="Settings" hidden>
     <div class="drawer-header">
       <h2>Voice &amp; AI Settings</h2>
-      <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Close settings">✕</button>
+      <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Close settings">✕ Zavřít (Close)</button>
     </div>
 
     <div class="drawer-body">
@@ -193,15 +193,19 @@
         <label class="field">
           <span>Provider</span>
           <select id="aiProviderSelect">
-            <option value="builtin">Built-in Smart Engine (No API key needed)</option>
-            <option value="openai">OpenAI-Compatible API (OpenAI / Groq / Ollama)</option>
-            <option value="gemini">Google Gemini API</option>
+            <option value="builtin">⚡ Built-in Smart AI (Zdarma / Free — Bez klíče)</option>
+            <option value="gemini">Google Gemini API (Vyžaduje API klíč)</option>
+            <option value="openai">OpenAI / Groq API (Vyžaduje API klíč)</option>
           </select>
         </label>
 
         <div id="externalApiFields" class="external-fields" hidden>
+          <div class="api-help-box">
+            <p>💡 <strong>Nemáte API klíč?</strong> Můžete přepnout na <strong>Built-in Smart AI</strong> a mluvit ihned zdarma bez nastavování!</p>
+            <button id="revertBuiltinBtn" class="secondary-btn" type="button">Použít vestavěnou AI zdarma (Use Free Built-in)</button>
+          </div>
           <label class="field">
-            <span>API Base URL</span>
+            <span>API Base URL (pro OpenAI / Groq / Ollama)</span>
             <input id="apiBaseInput" type="url" placeholder="https://api.openai.com/v1" />
           </label>
           <label class="field">
@@ -209,18 +213,21 @@
             <input id="apiModelInput" type="text" placeholder="gpt-4o-mini or gemini-2.5-flash" />
           </label>
           <label class="field">
-            <span>API Key (stored locally in your browser)</span>
-            <input id="apiKeyInput" type="password" placeholder="sk-... or AIza..." />
+            <span>API Key (uložen lokálně v prohlížeči)</span>
+            <input id="apiKeyInput" type="password" placeholder="sk-... nebo AIza..." />
           </label>
-          <p class="field-hint">
-            Leave provider on <strong>Built-in Smart Engine</strong> for instant offline-capable math, timers, notes, reasoning, and conversational AI.
-          </p>
         </div>
       </div>
 
       <div class="setting-group">
         <h3>Saved Notes &amp; Memory</h3>
         <div id="notesList" class="notes-list"></div>
+      </div>
+
+      <div class="setting-group drawer-footer">
+        <button id="doneDrawerBtn" class="primary-btn drawer-close-big" type="button">
+          ✓ Hotovo — Zpět k mikrofonu (Done &amp; Talk)
+        </button>
       </div>
     </div>
   </aside>
