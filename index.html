@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoxMind — Smart Voice AI (STT + TTS)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1>VoxMind</h1>
+          <p class="subtitle">Smart Voice AI · STT &amp; TTS</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="brainBadge" class="status-pill" title="Active AI Engine">
+          <span class="dot"></span>
+          <span id="brainBadgeText">Built-in Smart AI</span>
+        </span>
+        <button id="muteTtsBtn" class="icon-btn" type="button" title="Toggle voice output (TTS)" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <span class="btn-label">Voice On</span>
+        </button>
+        <button id="clearChatBtn" class="icon-btn" type="button" title="Clear conversation">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            <path d="M10 11v6"></path>
+            <path d="M14 11v6"></path>
+          </svg>
+          <span class="btn-label">Clear</span>
+        </button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="Voice & AI Settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span class="btn-label">Settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left / Top Voice Stage -->
+      <section class="voice-stage" aria-label="Voice interface">
+        <div class="stage-header">
+          <div class="mode-switch" role="group" aria-label="Conversation mode">
+            <button id="modeHandsFree" class="mode-btn active" type="button" data-mode="handsfree">
+              Hands-Free Loop
+            </button>
+            <button id="modeSingleTurn" class="mode-btn" type="button" data-mode="single">
+              Single Turn
+            </button>
+          </div>
+          <div id="activeTimersBar" class="timers-bar" hidden></div>
+        </div>
+
+        <div class="orb-container">
+          <canvas id="visualizerCanvas" width="320" height="320" aria-hidden="true"></canvas>
+          <button id="micOrbBtn" class="voice-orb state-idle" type="button" aria-label="Start listening">
+            <span class="orb-ring ring-1"></span>
+            <span class="orb-ring ring-2"></span>
+            <span class="orb-core">
+              <svg class="mic-icon" viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+            </span>
+          </button>
+        </div>
+
+        <div class="stage-status">
+          <div id="stateLabel" class="state-label">Tap the orb or press Space to speak</div>
+          <div id="liveTranscript" class="live-transcript" aria-live="polite">
+            Speech-to-Text &amp; Text-to-Speech ready.
+          </div>
+        </div>
+
+        <div class="stage-controls">
+          <button id="stopSpeakBtn" class="control-pill danger" type="button" hidden>
+            Stop Speaking (Esc)
+          </button>
+          <span id="sttSupportNote" class="support-note" hidden></span>
+        </div>
+
+        <div class="quick-prompts" aria-label="Suggested voice commands">
+          <button class="chip" type="button" data-prompt="What can you do?">What can you do?</button>
+          <button class="chip" type="button" data-prompt="Set a timer for 10 seconds">10s Timer</button>
+          <button class="chip" type="button" data-prompt="Convert 42 kilometers to miles">42 km to miles</button>
+          <button class="chip" type="button" data-prompt="Remember to review my project notes">Save a note</button>
+          <button class="chip" type="button" data-prompt="Explain how speech synthesis works simply">How TTS works</button>
+        </div>
+      </section>
+
+      <!-- Right / Bottom Conversation Panel -->
+      <section class="chat-panel" aria-label="Conversation transcript">
+        <div class="chat-header">
+          <h2>Conversation</h2>
+          <div class="chat-meta">
+            <span id="memoryPill" class="meta-pill">0 notes saved</span>
+          </div>
+        </div>
+
+        <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+
+        <form id="textForm" class="text-composer">
+          <input
+            id="textInput"
+            type="text"
+            placeholder="Type a message or tap the mic to talk..."
+            autocomplete="off"
+          />
+          <button id="sendBtn" class="send-btn" type="submit" aria-label="Send message">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Slide-Over Drawer -->
+  <div id="settingsBackdrop" class="drawer-backdrop" hidden></div>
+  <aside id="settingsDrawer" class="settings-drawer" aria-label="Settings" hidden>
+    <div class="drawer-header">
+      <h2>Voice &amp; AI Settings</h2>
+      <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Close settings">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="setting-group">
+        <h3>Speech-to-Text (STT)</h3>
+        <label class="field">
+          <span>Recognition Language</span>
+          <select id="sttLangSelect">
+            <option value="en-US">English (US)</option>
+            <option value="en-GB">English (UK)</option>
+            <option value="es-ES">Spanish (Spain)</option>
+            <option value="fr-FR">French</option>
+            <option value="de-DE">German</option>
+            <option value="it-IT">Italian</option>
+            <option value="pt-BR">Portuguese (Brazil)</option>
+            <option value="ja-JP">Japanese</option>
+            <option value="ko-KR">Korean</option>
+            <option value="zh-CN">Chinese (Simplified)</option>
+          </select>
+        </label>
+        <label class="checkbox-field">
+          <input id="autoListenToggle" type="checkbox" checked />
+          <span>Auto-listen after AI finishes speaking (in Hands-Free mode)</span>
+        </label>
+      </div>
+
+      <div class="setting-group">
+        <h3>Text-to-Speech (TTS)</h3>
+        <label class="field">
+          <span>Voice</span>
+          <select id="ttsVoiceSelect"></select>
+        </label>
+        <label class="field">
+          <span>Speech Rate: <strong id="rateValue">1.05x</strong></span>
+          <input id="ttsRateRange" type="range" min="0.6" max="1.8" step="0.05" value="1.05" />
+        </label>
+        <label class="field">
+          <span>Pitch: <strong id="pitchValue">1.00</strong></span>
+          <input id="ttsPitchRange" type="range" min="0.6" max="1.5" step="0.05" value="1.0" />
+        </label>
+        <button id="testVoiceBtn" class="secondary-btn" type="button">Test Selected Voice</button>
+      </div>
+
+      <div class="setting-group">
+        <h3>AI Intelligence Mode</h3>
+        <label class="field">
+          <span>Provider</span>
+          <select id="aiProviderSelect">
+            <option value="builtin">Built-in Smart Engine (No API key needed)</option>
+            <option value="openai">OpenAI-Compatible API (OpenAI / Groq / Ollama)</option>
+            <option value="gemini">Google Gemini API</option>
+          </select>
+        </label>
+
+        <div id="externalApiFields" class="external-fields" hidden>
+          <label class="field">
+            <span>API Base URL</span>
+            <input id="apiBaseInput" type="url" placeholder="https://api.openai.com/v1" />
+          </label>
+          <label class="field">
+            <span>Model Name</span>
+            <input id="apiModelInput" type="text" placeholder="gpt-4o-mini or gemini-2.5-flash" />
+          </label>
+          <label class="field">
+            <span>API Key (stored locally in your browser)</span>
+            <input id="apiKeyInput" type="password" placeholder="sk-... or AIza..." />
+          </label>
+          <p class="field-hint">
+            Leave provider on <strong>Built-in Smart Engine</strong> for instant offline-capable math, timers, notes, reasoning, and conversational AI.
+          </p>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <h3>Saved Notes &amp; Memory</h3>
+        <div id="notesList" class="notes-list"></div>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
